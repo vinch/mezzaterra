@@ -1,0 +1,309 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { supabase } from "$lib/supabase";
+  import { cart, CART_MAX_PER_LOT } from "$lib/cart.svelte";
+  import { contactHref } from "$lib/contact";
+  import { fetchAvailability, type AvailabilityOf } from "$lib/publicData";
+  import { LOT_LABEL_SELECT, lotLabel } from "$lib/products";
+  import { lotHref } from "$lib/productKinds";
+  import { formatEUR } from "$lib/format";
+  import QtyStepper from "$lib/components/site/QtyStepper.svelte";
+
+  /**
+   * Panier de la boutique en ligne : lignes (lues ici, prix du moment), retrait ou livraison,
+   * coordonnées, puis paiement Stripe via /api/order. La commande revérifie prix et stock.
+   */
+  let { data } = $props();
+
+  let lots = $state<Record<string, any>>({});
+  let availability = $state<AvailabilityOf | null>(null);
+  let loading = $state(true);
+
+  let fulfilment = $state<"pickup" | "delivery">("pickup");
+  let form = $state({ first_name: "", last_name: "", email: "", phone: "", address_line_1: "", zip_code: "", city: "", note: "" });
+  let ageOk = $state(false);
+  let termsOk = $state(false);
+  let submitting = $state(false);
+  let error = $state("");
+
+  let canDeliver = $derived(data.shop.deliveryPostcodes.length > 0);
+  let lines = $derived(
+    Object.entries(cart.items)
+      .map(([id, quantity]) => ({ id, quantity, lot: lots[id] }))
+      .filter((l) => l.lot),
+  );
+  /* Lots du panier qui ne sont plus en vente (abandonnés, sans prix) : à retirer avant de payer. */
+  let unavailable = $derived(Object.keys(cart.items).filter((id) => !loading && !lots[id]));
+  let subtotal = $derived(lines.reduce((n, l) => n + l.lot.price * l.quantity, 0));
+  let fee = $derived(fulfilment === "delivery" ? data.shop.deliveryFee : 0);
+  let zipOutOfZone = $derived(fulfilment === "delivery" && form.zip_code.trim().length >= 4 && !data.shop.deliveryPostcodes.includes(form.zip_code.trim()));
+
+  onMount(async () => {
+    if (!data.shop.open) return;
+    cart.load();
+    const ids = Object.keys(cart.items);
+    const [lotRes, avail] = await Promise.all([
+      ids.length
+        ? supabase.from("lot").select(`id, price, ${LOT_LABEL_SELECT}`).in("id", ids).is("discontinued_at", null).gt("price", 0)
+        : Promise.resolve({ data: [] }),
+      fetchAvailability(ids),
+    ]);
+    lots = Object.fromEntries(((lotRes.data ?? []) as any[]).map((l) => [l.id, l]));
+    availability = avail;
+    loading = false;
+  });
+
+  async function submit(e: SubmitEvent) {
+    e.preventDefault();
+    error = "";
+    submitting = true;
+    try {
+      const res = await fetch("/api/order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: lines.map((l) => ({ lot_id: l.id, quantity: l.quantity })),
+          fulfilment,
+          ...form,
+          age_ok: ageOk,
+          terms_ok: termsOk,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.url) throw new Error(body?.message || "La commande n’a pas pu être créée. Merci de réessayer.");
+      /* Vers la page de paiement Stripe ; « submitting » reste vrai jusqu'au départ. */
+      window.location.href = body.url;
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+      submitting = false;
+    }
+  }
+</script>
+
+<!-- Retour arrière depuis Stripe : la page revient du cache, le bouton doit redevenir cliquable. -->
+<svelte:window onpageshow={(e) => e.persisted && (submitting = false)} />
+
+<svelte:head>
+  <title>Panier — Mezzaterra</title>
+  <meta name="robots" content="noindex" />
+</svelte:head>
+
+<div class="mz-container mz-section">
+  <h1 class="mz-display mz-h2">Votre panier</h1>
+
+  {#if !data.shop.open}
+    <p class="mz-lead">La commande en ligne ouvre bientôt. En attendant, <a class="mz-link" href={contactHref("commande")}>écrivez-nous</a> pour commander.</p>
+  {:else if loading}
+    <p class="mz-muted">Chargement du panier…</p>
+  {:else if !lines.length && !unavailable.length}
+    <p class="mz-empty">Votre panier est vide. <a class="mz-link" href="/vins">Découvrir nos vins →</a></p>
+  {:else}
+    <div class="layout">
+      <section class="mz-card lines" aria-label="Articles">
+        {#each lines as line (line.id)}
+          {@const stock = availability?.(line.id)}
+          <div class="line">
+            <div class="line-text">
+              <a class="mz-link" href={lotHref(line.lot)}>{lotLabel(line.lot)}</a>
+              <span class="mz-muted">{formatEUR(line.lot.price)} la bouteille</span>
+              {#if stock && !stock.in_stock}<span class="warn">Épuisé : retirez-le du panier</span>{/if}
+            </div>
+            <QtyStepper value={line.quantity} onchange={(q) => cart.set(line.id, q)} size="sm" tone="paper" max={CART_MAX_PER_LOT} />
+            <span class="num">{formatEUR(line.lot.price * line.quantity)}</span>
+          </div>
+        {/each}
+        {#if unavailable.length}
+          <p class="warn">
+            {unavailable.length > 1 ? `${unavailable.length} produits ne sont plus en vente` : "Un produit n’est plus en vente"}.
+            <button type="button" class="mz-link link-button" onclick={() => unavailable.forEach((id) => cart.set(id, 0))}>Les retirer</button>
+          </p>
+        {/if}
+        <div class="totals">
+          {#if fee > 0}
+            <p><span>Sous-total</span><span class="num">{formatEUR(subtotal)}</span></p>
+            <p><span>Livraison</span><span class="num">{formatEUR(fee)}</span></p>
+          {/if}
+          <p class="grand"><span>Total</span><span class="num">{formatEUR(subtotal + fee)}</span></p>
+        </div>
+      </section>
+
+      <form class="mz-card checkout" onsubmit={submit}>
+        <fieldset>
+          <legend class="mz-eyebrow mz-eyebrow--heading">Remise</legend>
+          <label class="choice">
+            <input type="radio" name="fulfilment" value="pickup" bind:group={fulfilment} />
+            <span><strong>Retrait</strong>{data.shop.pickupAddress ? ` — ${data.shop.pickupAddress}` : ""}<br /><span class="mz-muted">Gratuit, nous vous contactons pour convenir d’un moment.</span></span>
+          </label>
+          {#if canDeliver}
+            <label class="choice">
+              <input type="radio" name="fulfilment" value="delivery" bind:group={fulfilment} />
+              <span><strong>Livraison à domicile</strong> — {data.shop.deliveryFee > 0 ? formatEUR(data.shop.deliveryFee) : "offerte"}<br /><span class="mz-muted">Par nos soins, aux codes postaux {data.shop.deliveryPostcodes.join(", ")}.</span></span>
+            </label>
+          {/if}
+        </fieldset>
+
+        <fieldset class="fields">
+          <legend class="mz-eyebrow mz-eyebrow--heading">Vos coordonnées</legend>
+          <div class="mz-field"><label for="o-first">Prénom</label><input id="o-first" autocomplete="given-name" required bind:value={form.first_name} /></div>
+          <div class="mz-field"><label for="o-last">Nom</label><input id="o-last" autocomplete="family-name" required bind:value={form.last_name} /></div>
+          <div class="mz-field"><label for="o-email">Email</label><input id="o-email" type="email" autocomplete="email" required bind:value={form.email} /></div>
+          <div class="mz-field"><label for="o-phone">Téléphone</label><input id="o-phone" type="tel" autocomplete="tel" required bind:value={form.phone} /></div>
+          {#if fulfilment === "delivery"}
+            <div class="mz-field wide"><label for="o-address">Adresse</label><input id="o-address" autocomplete="street-address" required bind:value={form.address_line_1} /></div>
+            <div class="mz-field">
+              <label for="o-zip">Code postal</label>
+              <input id="o-zip" inputmode="numeric" autocomplete="postal-code" required bind:value={form.zip_code} aria-invalid={zipOutOfZone} />
+            </div>
+            <div class="mz-field"><label for="o-city">Localité</label><input id="o-city" autocomplete="address-level2" required bind:value={form.city} /></div>
+            {#if zipOutOfZone}<p class="warn wide">Nous ne livrons pas encore à ce code postal : choisissez le retrait.</p>{/if}
+          {/if}
+          <div class="mz-field wide"><label for="o-note">Un mot pour nous (facultatif)</label><textarea id="o-note" rows="2" maxlength="500" bind:value={form.note}></textarea></div>
+        </fieldset>
+
+        <label class="check"><input type="checkbox" required bind:checked={ageOk} /> J’ai 16 ans ou plus.</label>
+        <label class="check">
+          <input type="checkbox" required bind:checked={termsOk} />
+          <span>J’accepte les <a class="mz-link" href="/conditions-de-vente" target="_blank">conditions de vente</a>.</span>
+        </label>
+
+        <button class="mz-btn mz-btn--block" type="submit" disabled={submitting || !lines.length || unavailable.length > 0 || zipOutOfZone}>
+          {submitting ? "Ouverture du paiement…" : `Payer ${formatEUR(subtotal + fee)}`}
+        </button>
+        <p class="mz-muted small">Paiement sécurisé par Stripe : Bancontact, carte, Apple Pay ou Google Pay. Livraison et retrait en Belgique uniquement.</p>
+        {#if error}<p class="mz-feedback mz-feedback--error" role="alert">{error}</p>{/if}
+      </form>
+    </div>
+  {/if}
+</div>
+
+<style>
+  h1 {
+    margin-bottom: 1.5rem;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .lines,
+  .checkout {
+    padding: 1.5rem;
+  }
+
+  .line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 5.5rem;
+    gap: 1rem;
+    align-items: center;
+    padding: 0.8rem 0;
+    border-bottom: 1px solid var(--mz-line-soft);
+  }
+
+  .line-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  .num {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .totals p {
+    display: flex;
+    justify-content: space-between;
+    margin: 0.6rem 0 0;
+  }
+
+  .totals .grand {
+    font-weight: 600;
+    font-size: 1.1rem;
+    color: var(--mz-teal);
+  }
+
+  .warn {
+    color: var(--mz-danger);
+    font-size: 0.9rem;
+  }
+
+  .link-button {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .checkout {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  fieldset {
+    border: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.8rem;
+  }
+
+  .fields legend {
+    grid-column: 1 / -1;
+  }
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+
+  .choice {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    padding: 0.7rem 0;
+    line-height: 1.5;
+    cursor: pointer;
+  }
+
+  .check {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    cursor: pointer;
+  }
+
+  .small {
+    margin: 0;
+    font-size: 0.85rem;
+  }
+
+  @media (max-width: 860px) {
+    .layout {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .fields {
+      grid-template-columns: 1fr;
+    }
+
+    .line {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .line .num {
+      grid-column: 2;
+    }
+  }
+</style>

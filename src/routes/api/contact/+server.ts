@@ -1,7 +1,7 @@
 import { json, error } from "@sveltejs/kit";
 import { env } from "$env/dynamic/private";
 import type { RequestHandler } from "./$types";
-import { CONTACT_MIN_FILL_MS, contactReason } from "$lib/contact";
+import { CONTACT_MIN_FILL_MS, cleanText, contactReason } from "$lib/contact";
 import { EMAIL_COLORS as C, contactFrom, contactTo, emailEyebrow, emailLayout, escapeHtml, isValidEmail, resendPost } from "$lib/server/email";
 import { supabaseAdmin } from "$lib/server/supabaseAdmin";
 
@@ -21,10 +21,6 @@ const MAX_MESSAGE = 5000;
 
 function enabled(): boolean {
   return Boolean(env.RESEND_API_KEY && contactFrom());
-}
-
-function clean(value: unknown, max = 200): string {
-  return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
 async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
@@ -61,16 +57,16 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 
   /* Pièges à robots : champ invisible rempli ou formulaire envoyé trop vite → on ignore sans le dire. */
   const elapsed = typeof body.elapsed === "number" ? body.elapsed : 0;
-  if (clean(body.website) || elapsed < CONTACT_MIN_FILL_MS) return json({ ok: true });
+  if (cleanText(body.website) || elapsed < CONTACT_MIN_FILL_MS) return json({ ok: true });
 
-  const reason = contactReason(clean(body.reason)) ?? contactReason("autre")!;
-  const firstName = clean(body.firstName, 80);
-  const lastName = clean(body.lastName, 80);
-  const email = clean(body.email, 200).toLowerCase();
-  const phone = clean(body.phone, 40);
-  const subject = clean(body.subject, 200);
-  const page = clean(body.page, 300);
-  const message = clean(body.message, MAX_MESSAGE);
+  const reason = contactReason(cleanText(body.reason)) ?? contactReason("autre")!;
+  const firstName = cleanText(body.firstName, 80);
+  const lastName = cleanText(body.lastName, 80);
+  const email = cleanText(body.email, 200).toLowerCase();
+  const phone = cleanText(body.phone, 40);
+  const subject = cleanText(body.subject, 200);
+  const page = cleanText(body.page, 300);
+  const message = cleanText(body.message, MAX_MESSAGE);
 
   if (!firstName) throw error(400, "Merci d’indiquer votre prénom.");
   if (!isValidEmail(email)) throw error(400, "Cette adresse email ne semble pas valide.");
@@ -82,7 +78,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   } catch {
     /* Adaptateur sans adresse client : Turnstile s'en passe. */
   }
-  if (!(await verifyTurnstile(clean(body.turnstileToken, 4096), ip))) {
+  if (!(await verifyTurnstile(cleanText(body.turnstileToken, 4096), ip))) {
     throw error(403, "La vérification anti-robot a échoué. Merci de réessayer.");
   }
 

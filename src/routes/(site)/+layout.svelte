@@ -4,6 +4,7 @@
   import { page } from "$app/stores";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
   import SiteNav from "$lib/components/site/SiteNav.svelte";
+  import ShopPreviewBar from "$lib/components/site/ShopPreviewBar.svelte";
   import type { LayoutData } from "./$types";
   interface Props {
     data: LayoutData;
@@ -23,12 +24,13 @@
   {@render children?.()}
 {:else}
   <div class="site" style={headerHeight ? `--mz-header-h: ${headerHeight}px` : undefined}>
+    {#if data.shop.preview}<ShopPreviewBar />{/if}
     <header class="site-header" bind:offsetHeight={headerHeight}>
       <div class="header-inner">
         <a href="/" class="brand" aria-label="Mezzaterra — accueil">
           <img src="/flyer/logo-text.svg" alt="Mezzaterra" />
         </a>
-        <SiteNav kinds={data.catalogKinds} />
+        <SiteNav kinds={data.catalogKinds} shopOpen={data.shop.open} />
       </div>
     </header>
 

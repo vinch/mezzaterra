@@ -1,7 +1,7 @@
 import { error, fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 import { supabaseAdmin } from "$lib/server/supabaseAdmin";
-import { stripe } from "$lib/server/stripe";
+import { CHECKOUT_BASE, stripe } from "$lib/server/stripe";
 import { isValidEmail } from "$lib/server/email";
 import { isUuid } from "$lib/publicData";
 import { SALE_LINE_ITEMS_SELECT, globalDiscountAmount, isPayableOnline, saleItemDescription } from "$lib/sales";
@@ -65,10 +65,7 @@ export const actions: Actions = {
     const label = `Commande Mezzaterra du ${formatDate(sale.date)}`;
     const session = await client.checkout.sessions
       .create({
-        mode: "payment",
-        /* Paiements confirmés sur le moment (Apple Pay et Google Pay passent par « card ») : pas de SEPA différé. */
-        allowed_payment_method_types: ["card", "bancontact"],
-        locale: "fr",
+        ...CHECKOUT_BASE,
         line_items: [{ quantity: 1, price_data: { currency: "eur", unit_amount: cents, product_data: { name: label } } }],
         customer_email: email && isValidEmail(email) ? email : undefined,
         metadata: { sale_id: sale.id },

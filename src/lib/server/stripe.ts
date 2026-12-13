@@ -7,6 +7,16 @@ import { env } from "$env/dynamic/private";
  */
 let client: Stripe | null | undefined;
 
+/**
+ * Réglages communs des sessions Checkout : paiements confirmés sur le moment (Apple Pay et Google Pay
+ * passent par « card »), pas de SEPA différé qui laisserait une vente en suspens.
+ */
+export const CHECKOUT_BASE = {
+  mode: "payment",
+  allowed_payment_method_types: ["card", "bancontact"],
+  locale: "fr",
+} satisfies Stripe.Checkout.SessionCreateParams;
+
 export function stripe(): Stripe | null {
   if (client === undefined) client = env.STRIPE_SECRET_KEY ? new Stripe(env.STRIPE_SECRET_KEY) : null;
   return client;

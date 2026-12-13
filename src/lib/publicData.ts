@@ -20,13 +20,15 @@ const SOLD_OUT: Availability = { in_stock: false, low_stock: false };
  * Disponibilité publique par lot ; `null` si la fonction SQL n'est pas (encore) déployée.
  * Un lot absent de la vue `inventory` (aucun mouvement de stock) est épuisé, comme
  * dans la liste des produits de l'admin.
+ * `lotIds` : seulement ces lots (panier).
  */
-export async function fetchAvailability(): Promise<AvailabilityOf | null> {
+export async function fetchAvailability(lotIds?: string[]): Promise<AvailabilityOf | null> {
   try {
     /* Paginé : une ligne tronquée par la limite PostgREST passerait pour épuisée. */
-    const rows = await fetchAllRows<{ lot_id: string; in_stock: boolean; low_stock: boolean }>((a, b) =>
-      supabase.rpc("public_lot_availability").order("lot_id").range(a, b),
-    );
+    const rows = await fetchAllRows<{ lot_id: string; in_stock: boolean; low_stock: boolean }>((a, b) => {
+      const q = supabase.rpc("public_lot_availability");
+      return (lotIds ? q.in("lot_id", lotIds) : q).order("lot_id").range(a, b);
+    });
     const byLot = new Map(rows.map((r) => [r.lot_id, { in_stock: r.in_stock, low_stock: r.low_stock }]));
     return (lotId) => byLot.get(lotId) ?? SOLD_OUT;
   } catch {

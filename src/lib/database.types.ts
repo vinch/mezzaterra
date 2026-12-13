@@ -929,6 +929,36 @@ export type Database = {
           },
         ]
       }
+      shop_setting: {
+        Row: {
+          delivery_fee: number
+          delivery_postcodes: string[]
+          enabled: boolean
+          id: boolean
+          pickup_address: string | null
+          preview_token: string
+          updated_at: string
+        }
+        Insert: {
+          delivery_fee?: number
+          delivery_postcodes?: string[]
+          enabled?: boolean
+          id?: boolean
+          pickup_address?: string | null
+          preview_token?: string
+          updated_at?: string
+        }
+        Update: {
+          delivery_fee?: number
+          delivery_postcodes?: string[]
+          enabled?: boolean
+          id?: boolean
+          pickup_address?: string | null
+          preview_token?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       stock_move: {
         Row: {
           created_at: string
@@ -1346,6 +1376,80 @@ export type Database = {
         }
         Relationships: []
       }
+      web_order: {
+        Row: {
+          address_line_1: string | null
+          city: string | null
+          created_at: string
+          delivery_fee: number
+          email: string
+          expires_at: string
+          first_name: string
+          fulfilment: string
+          id: string
+          items: Json
+          last_name: string
+          note: string | null
+          phone: string | null
+          preview: boolean
+          sale_id: string | null
+          status: string
+          stripe_session_id: string | null
+          total: number
+          zip_code: string | null
+        }
+        Insert: {
+          address_line_1?: string | null
+          city?: string | null
+          created_at?: string
+          delivery_fee?: number
+          email: string
+          expires_at: string
+          first_name: string
+          fulfilment: string
+          id?: string
+          items: Json
+          last_name: string
+          note?: string | null
+          phone?: string | null
+          preview?: boolean
+          sale_id?: string | null
+          status?: string
+          stripe_session_id?: string | null
+          total: number
+          zip_code?: string | null
+        }
+        Update: {
+          address_line_1?: string | null
+          city?: string | null
+          created_at?: string
+          delivery_fee?: number
+          email?: string
+          expires_at?: string
+          first_name?: string
+          fulfilment?: string
+          id?: string
+          items?: Json
+          last_name?: string
+          note?: string | null
+          phone?: string | null
+          preview?: boolean
+          sale_id?: string | null
+          status?: string
+          stripe_session_id?: string | null
+          total?: number
+          zip_code?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "web_order_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sale"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wish_request: {
         Row: {
           created_at: string
@@ -1459,6 +1563,14 @@ export type Database = {
         Args: { p_registration_id: string }
         Returns: string
       }
+      complete_web_order: {
+        Args: { p_amount_cents: number; p_order_id: string; p_reference: string }
+        Returns: Json
+      }
+      create_web_order: {
+        Args: { p_items: Json; p_order: Json; p_preview?: string }
+        Returns: Json
+      }
       create_lot: {
         Args: {
           p_copy_notes?: boolean
@@ -1468,6 +1580,7 @@ export type Database = {
         }
         Returns: string
       }
+      expire_web_order: { Args: { p_order_id: string }; Returns: undefined }
       find_or_create_customer: {
         Args: {
           p_email: string
@@ -1520,6 +1633,16 @@ export type Database = {
           p_tasting_id: string
         }
         Returns: string
+      }
+      public_shop_settings: {
+        Args: { p_preview?: string }
+        Returns: {
+          delivery_fee: number
+          delivery_postcodes: string[]
+          open: boolean
+          pickup_address: string
+          preview: boolean
+        }[]
       }
       record_stripe_payment: {
         Args: { p_amount_cents: number; p_reference: string; p_sale_id: string }

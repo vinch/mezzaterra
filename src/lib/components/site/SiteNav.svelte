@@ -1,14 +1,22 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { page } from "$app/stores";
   import { contactHref } from "$lib/contact";
+  import { cart } from "$lib/cart.svelte";
   import { DEFAULT_KIND, PRODUCT_KINDS, type ProductKind } from "$lib/productKinds";
 
   interface Props {
     /** Catalogues à proposer (`fetchCatalogKinds`) : les vins, puis les huiles s'il y en a. */
     kinds?: ProductKind[];
+    /** Boutique en ligne ouverte (ou en aperçu) : l'appel mène au panier au lieu du contact. */
+    shopOpen?: boolean;
   }
 
-  let { kinds = [DEFAULT_KIND] }: Props = $props();
+  let { kinds = [DEFAULT_KIND], shopOpen = false }: Props = $props();
+
+  onMount(() => {
+    if (shopOpen) cart.load();
+  });
 
   let links = $derived<{ href: string; label: string; also?: string[] }[]>([
     { href: "/", label: "Accueil" },
@@ -35,7 +43,13 @@
     >
   {/each}
   <!-- Vins, huiles… : un appel valable pour tout le catalogue ; « Commander » seul sur les très petits écrans. -->
-  <a href={contactHref("commande")} class="nav-cta"><span class="cta-long">Passer une commande</span><span class="cta-short">Commander</span></a>
+  {#if shopOpen}
+    <a href="/panier" class="nav-cta" aria-current={path === "/panier" ? "page" : undefined}>
+      Panier{#if cart.count}<span class="cta-count" aria-label="{cart.count} bouteille{cart.count > 1 ? 's' : ''}">{cart.count}</span>{/if}
+    </a>
+  {:else}
+    <a href={contactHref("commande")} class="nav-cta"><span class="cta-long">Passer une commande</span><span class="cta-short">Commander</span></a>
+  {/if}
 </nav>
 
 <style>
@@ -89,6 +103,20 @@
   .nav-cta:hover {
     background: var(--mz-teal-deep);
     transform: translateY(-1px);
+  }
+
+  /* Nombre de bouteilles du panier, en pastille dans l'appel. */
+  .cta-count {
+    display: inline-block;
+    min-width: 1.4em;
+    margin-left: 0.45rem;
+    padding: 0 0.35em;
+    border-radius: var(--mz-radius-pill);
+    background: var(--mz-paper-raised);
+    color: var(--mz-teal);
+    font-size: 0.8rem;
+    line-height: 1.4em;
+    text-align: center;
   }
 
   @media (max-width: 720px) {

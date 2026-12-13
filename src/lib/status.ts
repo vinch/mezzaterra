@@ -1,9 +1,9 @@
 import { IconCheck, IconClock, IconLock, IconTruck, IconX } from "$lib/ui/icons";
 
-/** Statuts (valeurs en base) des ventes, commandes fournisseur et transports : libellé, ton, icône. */
+/** Statuts (valeurs en base) des ventes, commandes fournisseur, transports et commandes de la boutique : libellé, ton, icône. */
 
 export type SaleStatus = "pending" | "paid" | "delivered" | "closed" | "cancelled";
-export type StatusKind = "sale" | "order" | "transport";
+export type StatusKind = "sale" | "order" | "transport" | "web_order";
 /** Ton de couleur (variables --st-*-bg / --st-*-fg), partagé par les trois types. */
 export type StatusTone = SaleStatus;
 export type StatusMeta = { label: string; tone: StatusTone; icon: any; plural?: string };
@@ -28,6 +28,12 @@ export const KIND_META: Record<StatusKind, Record<string, StatusMeta>> = {
     in_transit: { label: "En transit", tone: "delivered", icon: IconTruck },
     delivered: { label: "Livré", tone: "paid", icon: IconCheck },
     cancelled: { label: "Annulé", tone: "cancelled", icon: IconX },
+  },
+  /* Commande de la boutique en ligne : « open » dont la session Stripe a expiré s'affiche « expired ». */
+  web_order: {
+    open: { label: "Paiement en cours", tone: "pending", icon: IconClock },
+    paid: STATUS_META.paid,
+    expired: { label: "Non payée", tone: "cancelled", icon: IconX },
   },
 };
 
@@ -62,6 +68,8 @@ const STATUS_TRANSITIONS: Record<StatusKind, Record<string, string[]>> = {
     in_transit: ["pending", "delivered", "cancelled"],
     cancelled: ["pending", "in_transit", "delivered"],
   },
+  /* Commande de la boutique : statut changé seulement par le paiement (webhook) ou son expiration. */
+  web_order: {},
 };
 
 /**
@@ -90,6 +98,7 @@ const STATUS_ACTIONS: Record<StatusKind, Record<string, { label: string; icon: a
     delivered: { label: "Marquer comme livré", icon: IconCheck },
     cancelled: { label: "Annuler le transport", icon: IconX },
   },
+  web_order: {},
 };
 
 /** Éléments de menu (MenuItem) des transitions permises depuis `status` (vide : « En attente »). */
