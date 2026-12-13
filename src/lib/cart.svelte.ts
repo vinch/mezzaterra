@@ -31,7 +31,8 @@ class Cart {
   set(lotId: string, quantity: number) {
     const q = Math.max(0, Math.min(CART_MAX_PER_LOT, Math.floor(quantity)));
     const { [lotId]: _, ...rest } = this.items;
-    this.items = q > 0 ? { ...rest, [lotId]: q } : rest;
+    /* Une quantité changée garde sa place : les lignes du panier ne bougent pas sous le clic. */
+    this.items = q > 0 ? { ...this.items, [lotId]: q } : rest;
     this.save();
   }
 
