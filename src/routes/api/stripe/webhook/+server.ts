@@ -11,26 +11,30 @@ import { formatEUR } from "$lib/format";
 /**
  * Webhook Stripe (checkout.session.completed, checkout.session.async_payment_succeeded) : paiement
  * enregistré par record_stripe_payment, puis alerte à CONTACT_TO. Une erreur renvoie 500 : Stripe
- * réessaie. Flux complet et variables : README, migration 20261213120000.
+ * réessaie. Les événements de test sont ignorés sauf STRIPE_ALLOW_TEST_EVENTS=true : la base est celle
+ * de la production, un paiement fictif y sortirait du stock et une facture.
+ * Flux complet et variables : README, migration 20261213120000.
  */
 
-/** Résultats de record_stripe_payment qui donnent lieu à une alerte (« duplicate » : webhook rejoué). */
+/** Résultats de record_stripe_payment, avec le texte de leur alerte. */
 const OUTCOME_NOTES = {
   paid: "La vente est passée à « Payée » : stock sorti et facture numérotée.",
   amount_mismatch:
     "Le montant payé ne correspond plus au total de la vente (modifiée après l’ouverture du paiement). Statut inchangé : à régler à la main.",
   already_settled: "La vente était déjà réglée ou annulée : ce paiement est probablement à rembourser depuis Stripe.",
+  sale_missing: "La vente a été supprimée pendant le paiement : rien n’a été enregistré, ce paiement est à rembourser depuis Stripe.",
 };
-type NotifiedOutcome = keyof typeof OUTCOME_NOTES;
+type Outcome = keyof typeof OUTCOME_NOTES;
 
 function paymentReference(session: Stripe.Checkout.Session): string {
   const intent = session.payment_intent;
   return (typeof intent === "string" ? intent : intent?.id) ?? session.id;
 }
 
-async function notify(customer: string, amountCents: number, outcome: NotifiedOutcome, reference: string) {
+/** Alerte email : « sent », « disabled » (Resend non configuré) ou « failed ». */
+async function notify(customer: string, amountCents: number, outcome: Outcome, reference: string) {
   const from = contactFrom();
-  if (!env.RESEND_API_KEY || !from) return;
+  if (!env.RESEND_API_KEY || !from) return "disabled";
   const amount = formatEUR(amountCents / 100);
   const note = OUTCOME_NOTES[outcome];
   const failure = await resendPost(
@@ -48,6 +52,7 @@ async function notify(customer: string, amountCents: number, outcome: NotifiedOu
     `payment-${reference}`,
   );
   if (failure) console.error(`Alerte de paiement non envoyée : ${failure}`);
+  return failure ? "failed" : "sent";
 }
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -68,6 +73,10 @@ export const POST: RequestHandler = async ({ request }) => {
   if (event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") {
     return json({ received: true });
   }
+  if (!event.livemode && env.STRIPE_ALLOW_TEST_EVENTS !== "true") {
+    console.warn(`Événement Stripe de test ${event.id} ignoré (STRIPE_ALLOW_TEST_EVENTS)`);
+    return json({ received: true });
+  }
   const session = event.data.object;
   const saleId = session.metadata?.sale_id;
   /* Paiement d'autre chose sur le même compte Stripe, ou pas encore acquis : rien à enregistrer ici. */
@@ -83,10 +92,13 @@ export const POST: RequestHandler = async ({ request }) => {
     console.error(`Paiement Stripe ${reference} non enregistré (vente ${saleId}) :`, e.message);
     error(500, "Paiement non enregistré");
   }
-  const outcome = data as NotifiedOutcome | "duplicate";
-  if (outcome !== "duplicate") {
-    const customer = sale?.customer ? customerDisplayLabel(sale.customer) : "Client inconnu";
-    await notify(customer, session.amount_total, outcome, reference);
-  }
+  const { outcome, is_new } = data as { outcome: Outcome; is_new: boolean };
+  /* Paiement normal déjà traité : webhook rejoué, rien de plus. Un paiement à régler à la main, lui,
+     renvoie son alerte tant qu'elle n'est pas partie (Resend ignore un doublon de même clé). */
+  if (outcome === "paid" && !is_new) return json({ received: true });
+  const customer = sale?.customer ? customerDisplayLabel(sale.customer) : "Client inconnu";
+  const sent = await notify(customer, session.amount_total, outcome, reference);
+  if (sent === "failed" && outcome !== "paid") error(500, "Alerte de paiement non envoyée");
+  if (sent === "disabled" && outcome !== "paid") console.error(`Paiement ${reference} à régler à la main (${outcome}), alerte email non configurée`);
   return json({ received: true });
 };

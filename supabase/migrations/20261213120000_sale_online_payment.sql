@@ -39,17 +39,21 @@ CREATE POLICY "payment_admin_all" ON public.payment
   USING (is_admin())
   WITH CHECK (is_admin());
 
+-- Résultat de l'enregistrement, gardé avec le paiement : un webhook rejoué retrouve le même.
+ALTER TABLE public.payment ADD COLUMN IF NOT EXISTS outcome text;
+
 -- Paiement Stripe confirmé (appelé par le webhook, une fois par paiement, éventuellement rejoué).
--- Renvoie :
---  - 'duplicate' : paiement déjà enregistré (webhook rejoué), rien n'est fait ;
+-- Renvoie {outcome, is_new} ; is_new est faux quand le paiement était déjà enregistré (webhook rejoué).
+-- outcome :
 --  - 'paid' : vente passée à « Payée » (stock sorti, facture numérotée) ;
 --  - 'amount_mismatch' : montant différent du total de la vente (modifiée après l'ouverture du
 --    paiement) : paiement enregistré, statut inchangé, à régler à la main ;
 --  - 'already_settled' : vente déjà réglée (facture numérotée : payée, éventuellement livrée ensuite,
---    ou clôturée) ou annulée : paiement enregistré, à rembourser.
+--    ou clôturée) ou annulée : paiement enregistré, à rembourser ;
+--  - 'sale_missing' : vente supprimée entre-temps : rien d'enregistré, à rembourser.
 -- Réservée au serveur (GRANT à service_role seulement, en fin de migration).
 CREATE OR REPLACE FUNCTION public.record_stripe_payment(p_sale_id uuid, p_amount_cents integer, p_reference text)
-RETURNS text
+RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = public
 AS $$
@@ -57,6 +61,7 @@ DECLARE
   v_status text;
   v_total numeric;
   v_invoice text;
+  v_outcome text;
 BEGIN
   IF coalesce(trim(p_reference), '') = '' OR p_amount_cents IS NULL OR p_amount_cents <= 0 THEN
     RAISE EXCEPTION 'Paiement incomplet (référence ou montant manquant)';
@@ -65,29 +70,47 @@ BEGIN
   -- Verrou sur la vente : deux appels simultanés pour le même paiement passent l'un après l'autre.
   SELECT status, total_price, invoice_number INTO v_status, v_total, v_invoice FROM sale WHERE id = p_sale_id FOR UPDATE;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Vente introuvable';
+    RETURN jsonb_build_object('outcome', 'sale_missing', 'is_new', true);
   END IF;
-  IF EXISTS (SELECT 1 FROM payment WHERE reference = p_reference) THEN
-    RETURN 'duplicate';
-  END IF;
-
-  INSERT INTO payment (sale_id, amount, date, method, reference)
-  VALUES (p_sale_id, p_amount_cents / 100.0, brussels_today(), 'stripe', p_reference);
-
-  -- Même règle que isAwaitingPayment (src/lib/sales.ts) : peut passer à « Payée », sans facture.
-  IF v_invoice IS NOT NULL OR v_status NOT IN ('pending', 'delivered') THEN
-    RETURN 'already_settled';
-  END IF;
-  IF round(v_total * 100) <> p_amount_cents THEN
-    RETURN 'amount_mismatch';
+  SELECT outcome INTO v_outcome FROM payment WHERE reference = p_reference;
+  IF FOUND THEN
+    RETURN jsonb_build_object('outcome', v_outcome, 'is_new', false);
   END IF;
 
-  PERFORM set_sale_status(p_sale_id, 'paid', 'stripe');
-  RETURN 'paid';
+  -- Même règle que isPayableOnline (src/lib/sales.ts) : peut passer à « Payée », sans facture.
+  v_outcome := CASE
+    WHEN v_invoice IS NOT NULL OR v_status NOT IN ('pending', 'delivered') THEN 'already_settled'
+    WHEN round(v_total * 100) <> p_amount_cents THEN 'amount_mismatch'
+    ELSE 'paid'
+  END;
+  INSERT INTO payment (sale_id, amount, date, method, reference, outcome)
+  VALUES (p_sale_id, p_amount_cents / 100.0, brussels_today(), 'stripe', p_reference, v_outcome);
+  IF v_outcome = 'paid' THEN
+    PERFORM set_sale_status(p_sale_id, 'paid', 'stripe');
+  END IF;
+  RETURN jsonb_build_object('outcome', v_outcome, 'is_new', true);
 END;
 $$;
 
 REVOKE ALL ON FUNCTION public.record_stripe_payment(uuid, integer, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_stripe_payment(uuid, integer, text) TO service_role;
+
+-- Une vente qui a reçu un paiement ne se supprime plus (sa trace resterait sans vente, ou la
+-- suppression échouerait sur la clé étrangère avec un message illisible).
+CREATE OR REPLACE FUNCTION public.sale_delete_pending_only()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF OLD.status <> 'pending' THEN
+    RAISE EXCEPTION 'Seule une vente en attente se supprime : son stock n’est pas encore sorti.';
+  END IF;
+  IF EXISTS (SELECT 1 FROM payment WHERE sale_id = OLD.id) THEN
+    RAISE EXCEPTION 'Cette vente a reçu un paiement en ligne : elle ne se supprime plus (remboursez-le depuis Stripe si besoin).';
+  END IF;
+  RETURN OLD;
+END;
+$$;
 
 COMMENT ON COLUMN public.sale.payment_method IS 'liquide | virement | payconiq_pro | payconiq_perso | stripe';

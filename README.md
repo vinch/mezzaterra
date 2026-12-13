@@ -180,11 +180,15 @@ Checkout (Bancontact, carte, Apple Pay, Google Pay) au total du moment. Le webho
 `/api/stripe/webhook` appelle `record_stripe_payment` (réservée à `service_role`, idempotente) :
 paiement enregistré dans `payment` (référence Stripe unique), vente « Payée » par `set_sale_status`
 (stock sorti, facture numérotée, mode de paiement `stripe`), puis alerte email à `CONTACT_TO`. Un
-paiement dont le montant ne correspond plus au total, ou sur une vente déjà réglée, est enregistré sans
-changer le statut et signalé dans l'alerte. `assert_admin()` laisse passer `service_role` (le serveur),
-qui contournait déjà la RLS. La table `payment` passe sous RLS (admins seulement). Variables :
-`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`. À appliquer avant de
-déployer le code, qui lit `payment_token` (l'ancien code marche sur le nouveau schéma).
+paiement dont le montant ne correspond plus au total, ou sur une vente déjà réglée (facture numérotée)
+ou supprimée, ne change pas le statut : il est signalé par l'alerte (renvoyée tant qu'elle n'est pas
+partie) et dans le détail de la vente (« Paiements en ligne »), et le lien ne propose plus de payer. Une
+vente qui a reçu un paiement ne se supprime plus. `assert_admin()` laisse passer `service_role` (le
+serveur), qui contournait déjà la RLS. La table `payment` passe sous RLS (admins seulement). Variables :
+`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` ; les événements Stripe de
+test sont ignorés (la base est celle de la production) sauf `STRIPE_ALLOW_TEST_EVENTS=true` sur une
+base de test. À appliquer avant de déployer le code, qui lit `payment_token` (l'ancien code marche sur
+le nouveau schéma).
 
 ```sh
 supabase link --project-ref wmerreifcpttrhxwmkmn

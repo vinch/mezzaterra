@@ -565,6 +565,7 @@ export type Database = {
           date: string
           id: string
           method: string
+          outcome: string | null
           reference: string | null
           sale_id: string
         }
@@ -574,6 +575,7 @@ export type Database = {
           date: string
           id?: string
           method: string
+          outcome?: string | null
           reference?: string | null
           sale_id: string
         }
@@ -583,6 +585,7 @@ export type Database = {
           date?: string
           id?: string
           method?: string
+          outcome?: string | null
           reference?: string | null
           sale_id?: string
         }
@@ -1520,7 +1523,7 @@ export type Database = {
       }
       record_stripe_payment: {
         Args: { p_amount_cents: number; p_reference: string; p_sale_id: string }
-        Returns: string
+        Returns: Json
       }
       save_live_preorder: {
         Args: {

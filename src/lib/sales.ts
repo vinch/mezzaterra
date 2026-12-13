@@ -58,12 +58,16 @@ export const PAYMENT_METHOD_OPTIONS: { value: string; label: string }[] = [
   { value: "stripe", label: "En ligne (Stripe)" },
 ];
 
+/** Montant minimum d'un paiement en ligne (Stripe), en euros. */
+export const ONLINE_PAYMENT_MIN_EUR = 0.5;
+
 /**
- * Vente encore à payer : elle peut passer à « Payée » et n'a pas de facture (numérotée au paiement ;
- * une vente payée puis livrée la garde). Mêmes règles que record_stripe_payment en base.
+ * Vente payable en ligne : elle peut passer à « Payée », n'a pas de facture (numérotée au paiement ;
+ * une vente payée puis livrée la garde) et atteint le minimum de Stripe. Même règle de statut que
+ * record_stripe_payment en base.
  */
-export function isAwaitingPayment(sale: { status: string | null; invoice_number: string | null }): boolean {
-  return canTransition("sale", sale.status, "paid") && !sale.invoice_number;
+export function isPayableOnline(sale: { status: string | null; invoice_number: string | null; total_price: unknown }): boolean {
+  return canTransition("sale", sale.status, "paid") && !sale.invoice_number && toNumber(sale.total_price) >= ONLINE_PAYMENT_MIN_EUR;
 }
 
 export function paymentMethodLabel(value: string | null | undefined): string {

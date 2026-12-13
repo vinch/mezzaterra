@@ -12,6 +12,9 @@
   let submitting = $state(false);
 </script>
 
+<!-- Retour arrière depuis Stripe : la page revient du cache, le bouton doit redevenir cliquable. -->
+<svelte:window onpageshow={(e) => e.persisted && (submitting = false)} />
+
 <svelte:head>
   <title>Paiement — Mezzaterra</title>
   <meta name="robots" content="noindex" />
@@ -50,6 +53,8 @@
 
     {#if paid}
       <p class="done" role="status">Paiement reçu, merci ! Nous revenons vers vous pour la remise de votre commande.</p>
+    {:else if data.received > 0 && !data.payable}
+      <p class="mz-muted">Un paiement de {formatEUR(data.received)} a bien été reçu pour cette commande. Nous revenons vers vous pour la suite.</p>
     {:else if data.status === "cancelled"}
       <p class="mz-muted">Cette commande a été annulée : il n’y a rien à payer.</p>
     {:else if data.payable}
@@ -59,6 +64,8 @@
         </button>
       </form>
       <p class="mz-muted note">Paiement sécurisé par Stripe : Bancontact, carte, Apple Pay ou Google Pay.</p>
+    {:else}
+      <p class="mz-muted">Cette commande ne se règle pas en ligne : <a class="mz-link" href="/contact">contactez-nous</a>.</p>
     {/if}
     {#if form?.message}<p class="mz-feedback mz-feedback--error" role="alert">{form.message}</p>{/if}
   </div>

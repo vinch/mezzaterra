@@ -4,7 +4,7 @@ import { supabaseAdmin } from "$lib/server/supabaseAdmin";
 import { stripe } from "$lib/server/stripe";
 import { isValidEmail } from "$lib/server/email";
 import { isUuid } from "$lib/publicData";
-import { SALE_LINE_ITEMS_SELECT, globalDiscountAmount, isAwaitingPayment, saleItemDescription } from "$lib/sales";
+import { SALE_LINE_ITEMS_SELECT, globalDiscountAmount, isPayableOnline, saleItemDescription } from "$lib/sales";
 import { formatDate, toNumber } from "$lib/format";
 import { lineTotal } from "$lib/analytics";
 
@@ -13,12 +13,12 @@ import { lineTotal } from "$lib/analytics";
  * service_role : seul le jeton (aléatoire) ouvre cette page. Flux complet : README, migration 20261213120000.
  */
 
-/** Montant minimum d'un paiement Stripe, en centimes. */
-const STRIPE_MIN_CENTS = 50;
 /** Durée de validité d'une session de paiement (au moins 30 minutes chez Stripe). */
 const SESSION_TTL_S = 60 * 60;
 
-const SALE_COLUMNS = "id, date, status, invoice_number, total_price";
+/* Paiements déjà reçus : après un montant qui ne correspondait plus, la vente reste à régler à la main
+   (pas de second paiement en ligne). */
+const SALE_COLUMNS = "id, date, status, invoice_number, total_price, payment ( amount )";
 
 async function loadSale<S extends string>(token: string, select: S) {
   if (!isUuid(token)) error(404, "Ce lien de paiement n’existe pas.");
@@ -41,8 +41,9 @@ export const load: PageServerLoad = async ({ params }) => {
     date: formatDate(sale.date),
     status: sale.status,
     /* La facture n'est numérotée qu'au paiement : une vente qui en a une est réglée. */
-    paid: !!sale.invoice_number,
-    payable: isAwaitingPayment(sale),
+    paid: !!sale.invoice_number || sale.status === "paid" || sale.status === "closed",
+    payable: isPayableOnline(sale) && !sale.payment.length,
+    received: sale.payment.reduce((n, p) => n + toNumber(p.amount), 0),
     total: toNumber(sale.total_price),
     globalDiscount: globalDiscountAmount(items, sale.total_price),
     lines: items.map((item) => ({ label: saleItemDescription(item), quantity: item.quantity, total: lineTotal(item) })),
@@ -56,9 +57,8 @@ export const actions: Actions = {
 
     /* Relu au moment de payer : statut et montant du moment, jamais ceux de la page affichée. */
     const sale = await loadSale(params.token, `${SALE_COLUMNS}, customer ( email )`);
-    if (!isAwaitingPayment(sale)) return fail(409, { message: "Cette commande n’est plus à payer." });
+    if (!isPayableOnline(sale) || sale.payment.length) return fail(409, { message: "Cette commande n’est plus à payer en ligne." });
     const cents = Math.round(toNumber(sale.total_price) * 100);
-    if (cents < STRIPE_MIN_CENTS) return fail(400, { message: "Le montant de cette commande ne permet pas un paiement en ligne." });
 
     const back = `${url.origin}/paiement/${params.token}`;
     const email = sale.customer?.email?.trim();

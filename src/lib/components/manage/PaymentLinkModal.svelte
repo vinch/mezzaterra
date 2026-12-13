@@ -33,14 +33,25 @@
 
   $effect(() => {
     qr = "";
-    /* qrcode n'est chargé qu'à l'ouverture de la modale. */
-    if (url) import("$lib/qr").then(({ qrDataUrl }) => qrDataUrl(url, { size: 480 })).then((d) => (qr = d));
+    if (!url) return;
+    /* qrcode n'est chargé qu'à l'ouverture ; un QR calculé pour une vente précédente est ignoré. */
+    let current = true;
+    import("$lib/qr")
+      .then(({ qrDataUrl }) => qrDataUrl(url, { size: 480 }))
+      .then((d) => current && (qr = d))
+      .catch(() => {});
+    return () => (current = false);
   });
 
   async function copy() {
-    await navigator.clipboard.writeText(url);
-    copied = true;
-    setTimeout(() => (copied = false), 1500);
+    try {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+      setTimeout(() => (copied = false), 1500);
+    } catch {
+      /* Presse-papiers refusé : le lien est sélectionné pour une copie à la main. */
+      document.querySelector<HTMLInputElement>("#payment-link")?.select();
+    }
   }
 </script>
 
@@ -48,7 +59,8 @@
   {#if sale}
     <p class="t-caption intro">
       Le client règle {formatEUR(sale.total_price)} en ligne. La vente passe à « Payée » dès le paiement reçu, avec sa facture
-      numérotée. Si vous la modifiez entre-temps, le lien suit le nouveau total.
+      numérotée. Modifiée avant le paiement, la vente affiche son nouveau total ; un paiement commencé à
+      l'ancien montant reste « En attente » et vous est signalé par email.
     </p>
     <div class="link-row">
       {#if qr}<img src={qr} alt="QR code du lien de paiement" class="qr" />{/if}
