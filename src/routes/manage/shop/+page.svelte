@@ -9,6 +9,9 @@
   import StatusBadge from "$lib/ui/StatusBadge.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import DataTable from "$lib/ui/DataTable.svelte";
+  import SortHeader from "$lib/ui/SortHeader.svelte";
+  import { sortedBy, type SortState } from "$lib/sort";
+  import { statusRank } from "$lib/status";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import Field from "$lib/ui/Field.svelte";
   import Spinner from "$lib/ui/Spinner.svelte";
@@ -20,13 +23,28 @@
    * les réglages de remise (retrait, livraison) et les dernières commandes passées sur le site.
    */
   type Setting = Tables<"shop_setting">;
-  type WebOrder = Pick<Tables<"web_order">, "id" | "created_at" | "status" | "expires_at" | "fulfilment" | "total" | "first_name" | "last_name" | "preview" | "sale_id">;
+  type WebOrder = Pick<Tables<"web_order">, "id" | "created_at" | "status" | "expires_at" | "fulfilment" | "total" | "first_name" | "last_name" | "preview" | "sale_id"> & {
+    sale: { status: string } | null;
+  };
+
+  /* Payée, une commande devient une vente : son statut est celui de la vente (« En attente » si le
+     paiement est à régler : stock insuffisant, montant différent). */
+  const status = (o: WebOrder) =>
+    o.sale ? { kind: "sale" as const, value: o.sale.status } : { kind: "web_order" as const, value: o.status === "open" && new Date(o.expires_at) <= new Date() ? "expired" : o.status };
+  const ORDER_SORT_VALUES = {
+    date: (o: WebOrder) => o.created_at,
+    customer: (o: WebOrder) => `${o.first_name} ${o.last_name}`,
+    status: (o: WebOrder) => statusRank(status(o).kind, status(o).value),
+    total: (o: WebOrder) => o.total,
+  };
 
   let loading = $state(true);
   let error = $state("");
   let success = $state("");
   let setting = $state<Setting | null>(null);
   let orders = $state.raw<WebOrder[]>([]);
+  let orderSort = $state<SortState<keyof typeof ORDER_SORT_VALUES>>({ key: "date", dir: "desc" });
+  let sortedOrders = $derived(sortedBy(orders, orderSort, ORDER_SORT_VALUES));
   let form = $state({ pickup_address: "", delivery_fee: "", delivery_postcodes: "" });
   let saving = $state(false);
   let confirmOpen = $state(false);
@@ -39,7 +57,7 @@
         supabase.from("shop_setting").select("*").maybeSingle(),
         supabase
           .from("web_order")
-          .select("id, created_at, status, expires_at, fulfilment, total, first_name, last_name, preview, sale_id")
+          .select("id, created_at, status, expires_at, fulfilment, total, first_name, last_name, preview, sale_id, sale ( status )")
           .order("created_at", { ascending: false })
           .limit(50),
       ]);
@@ -83,11 +101,12 @@
   async function save(e: SubmitEvent) {
     e.preventDefault();
     error = success = "";
-    const fee = toNumber(form.delivery_fee);
-    if (fee < 0) {
-      error = "Les frais de livraison ne peuvent pas être négatifs.";
+    /* toNumber lirait « cinq » comme 0 : livraison offerte par erreur. */
+    if (!/^\d+([.,]\d{1,2})?$/.test(form.delivery_fee.trim() || "0")) {
+      error = "Frais de livraison : un montant en euros, par exemple 5 ou 7,50 (0 : offerte).";
       return;
     }
+    const fee = toNumber(form.delivery_fee);
     saving = true;
     try {
       await update({
@@ -104,9 +123,6 @@
     }
   }
 
-  function orderStatus(o: WebOrder): string {
-    return o.status === "open" && new Date(o.expires_at) <= new Date() ? "expired" : o.status;
-  }
 </script>
 
 <ManagePageShell title="Boutique en ligne" subtitle="Vente sur le site avec paiement Stripe : ouverture, remise et commandes">
@@ -119,7 +135,7 @@
       <div class="cards">
         <Card title="Vente en ligne" subtitle={setting.enabled ? "Ouverte : les visiteurs peuvent commander et payer." : "Fermée : le site propose « Commander » vers le formulaire de contact."}>
           <div class="ui-row-actions">
-            <Button variant={setting.enabled ? "secondary" : "primary"} onclick={() => (confirmOpen = true)}>
+            <Button variant="secondary" onclick={() => (confirmOpen = true)}>
               {setting.enabled ? "Fermer la vente en ligne" : "Ouvrir la vente en ligne"}
             </Button>
             {#if !setting.enabled}
@@ -166,22 +182,23 @@
             <DataTable caption="Commandes en ligne">
               <thead>
                 <tr>
-                  <th scope="col">Date</th>
-                  <th scope="col">Client</th>
+                  <SortHeader column="date" label="Date" firstDir="desc" bind:sort={orderSort} />
+                  <SortHeader column="customer" label="Client" bind:sort={orderSort} />
                   <th scope="col">Remise</th>
-                  <th scope="col">Statut</th>
-                  <th scope="col" class="num">Total</th>
+                  <SortHeader column="status" label="Statut" bind:sort={orderSort} />
+                  <SortHeader column="total" label="Total" num bind:sort={orderSort} />
                 </tr>
               </thead>
               <tbody>
-                {#each orders as o (o.id)}
+                {#each sortedOrders as o (o.id)}
+                  {@const st = status(o)}
                   <tr>
                     <td>{formatDate(o.created_at)}</td>
                     <td>{o.first_name} {o.last_name}{#if o.preview}<span class="t-muted"> · aperçu</span>{/if}</td>
                     <td>{o.fulfilment === "delivery" ? "Livraison" : "Retrait"}</td>
                     <td>
-                      {#if o.sale_id}<a href="/manage/sales?facture={o.sale_id}" aria-label="Voir la vente"><StatusBadge kind="web_order" status={orderStatus(o)} /></a>
-                      {:else}<StatusBadge kind="web_order" status={orderStatus(o)} />{/if}
+                      {#if o.sale_id}<a href="/manage/sales?facture={o.sale_id}" aria-label="Voir la vente"><StatusBadge kind={st.kind} status={st.value} /></a>
+                      {:else}<StatusBadge kind={st.kind} status={st.value} />{/if}
                     </td>
                     <td class="num">{formatEUR(o.total)}</td>
                   </tr>
