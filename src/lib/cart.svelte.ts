@@ -1,5 +1,6 @@
 import { browser } from "$app/environment";
 import { readLocal, writeLocal } from "$lib/storage";
+import { isUuid } from "$lib/publicData";
 
 /**
  * Panier de la boutique en ligne : bouteilles par lot, gardées dans le localStorage du visiteur.
@@ -22,7 +23,7 @@ class Cart {
     this.loaded = true;
     const items: Record<string, number> = {};
     for (const [id, q] of Object.entries(readLocal<Record<string, unknown>>(KEY, {}) ?? {})) {
-      if (Number.isInteger(q) && (q as number) > 0) items[id] = Math.min(q as number, CART_MAX_PER_LOT);
+      if (isUuid(id) && Number.isInteger(q) && (q as number) > 0) items[id] = Math.min(q as number, CART_MAX_PER_LOT);
     }
     this.items = items;
   }

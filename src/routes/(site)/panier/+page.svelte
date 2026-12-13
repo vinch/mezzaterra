@@ -19,6 +19,8 @@
   let lots = $state<Record<string, any>>({});
   let availability = $state<AvailabilityOf | null>(null);
   let loading = $state(true);
+  /* Lecture des lots impossible (réseau) : rien n'est présenté comme retiré de la vente. */
+  let loadFailed = $state(false);
 
   let fulfilment = $state<"pickup" | "delivery">("pickup");
   let form = $state({ first_name: "", last_name: "", email: "", phone: "", address_line_1: "", zip_code: "", city: "", note: "" });
@@ -51,6 +53,7 @@
         : Promise.resolve({ data: [] }),
       fetchAvailability(ids),
     ]);
+    if ("error" in lotRes && lotRes.error) loadFailed = true;
     lots = Object.fromEntries(((lotRes.data ?? []) as any[]).map((l) => [l.id, l]));
     availability = avail;
     loading = false;
@@ -104,6 +107,8 @@
     <p class="mz-lead">La commande en ligne ouvre bientôt. En attendant, <a class="mz-link" href={contactHref("commande")}>écrivez-nous</a> pour commander.</p>
   {:else if loading}
     <p class="mz-muted">Chargement du panier…</p>
+  {:else if loadFailed}
+    <p class="mz-feedback mz-feedback--error">Le panier n’a pas pu se charger. <a class="mz-link" href="/panier" data-sveltekit-reload>Réessayer</a></p>
   {:else if !lines.length && !unavailable.length}
     <p class="mz-empty">Votre panier est vide. <a class="mz-link" href="/vins">Découvrir nos vins →</a></p>
   {:else}
