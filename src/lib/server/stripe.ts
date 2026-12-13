@@ -21,3 +21,11 @@ export function stripe(): Stripe | null {
   if (client === undefined) client = env.STRIPE_SECRET_KEY ? new Stripe(env.STRIPE_SECRET_KEY) : null;
   return client;
 }
+
+/**
+ * Paiements de test acceptés ici : clé live, ou STRIPE_ALLOW_TEST_EVENTS=true (base de test). Avec une
+ * clé de test sur la base de production, le webhook ignorerait le paiement et son expiration.
+ */
+export function stripeUsable(): boolean {
+  return !/^(sk|rk)_test_/.test(env.STRIPE_SECRET_KEY ?? "") || env.STRIPE_ALLOW_TEST_EVENTS === "true";
+}

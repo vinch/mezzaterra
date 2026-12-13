@@ -1,6 +1,6 @@
 import { error, json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
-import { CHECKOUT_BASE, stripe } from "$lib/server/stripe";
+import { CHECKOUT_BASE, stripe, stripeUsable } from "$lib/server/stripe";
 import { supabaseAdmin } from "$lib/server/supabaseAdmin";
 import { cleanText as text, isValidEmail } from "$lib/contact";
 import { lotLabels, previewToken } from "$lib/server/shop";
@@ -21,7 +21,9 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
   const client = stripe();
   const db = supabaseAdmin();
   /* Boutique ouverte (ou aperçu) : vérifié par create_web_order, comme le stock et la zone. */
-  if (!client || !db) error(503, "La commande en ligne n’est pas disponible pour le moment.");
+  /* Clé de test sur la base de production (preview) : la commande réserverait du vrai stock, que le
+     webhook (événements de test ignorés) ne libérerait jamais. */
+  if (!client || !db || !stripeUsable()) error(503, "La commande en ligne n’est pas disponible pour le moment.");
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) error(400, "Requête invalide");
