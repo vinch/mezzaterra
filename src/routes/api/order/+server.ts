@@ -80,7 +80,8 @@ export const POST: RequestHandler = async ({ request, cookies, url }) => {
       },
       expires_at: Math.floor(Date.now() / 1000) + SESSION_TTL_S,
       success_url: `${url.origin}/commande/${created.id}`,
-      cancel_url: `${url.origin}/panier`,
+      /* Retour sans payer : /panier libère la réservation (voir panier/+page.server.ts). */
+      cancel_url: `${url.origin}/panier?annule=${created.id}`,
     })
     .catch((err) => {
       console.error("Session Stripe non créée :", err);
