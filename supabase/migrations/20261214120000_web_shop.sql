@@ -149,7 +149,9 @@ BEGIN
   ), checked AS (
     SELECT w.lot_id, w.quantity, l.price,
            coalesce(inv.quantity_on_hand, 0) - coalesce(r.quantity, 0) AS available,
-           concat_ws(' ', p.name, l.year) AS label,
+           -- Comme lotLabel : un lot = une année et un contenant (deux formats du même vin se distinguent).
+           concat_ws(' ', p.name, coalesce(l.year, l.production_year),
+                     '(' || trim_scale(l.volume_ml / 10.0) || ' cl)') AS label,
            l.id IS NOT NULL AND l.discontinued_at IS NULL AND l.price IS NOT NULL AND l.price > 0 AS sellable
     FROM wanted w
     LEFT JOIN lot l ON l.id = w.lot_id
