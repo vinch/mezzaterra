@@ -9,6 +9,8 @@
 
 <svelte:head>
   <title>Conditions de vente — Mezzaterra</title>
+  <!-- Brouillon à compléter (identité du vendeur) : pas d'indexation avant sa relecture. -->
+  <meta name="robots" content="noindex" />
 </svelte:head>
 
 <article class="mz-container mz-section legal">
@@ -19,7 +21,7 @@
   <p>Régime particulier de franchise des petites entreprises : nos prix sont des prix finaux, sans TVA.</p>
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Âge</h2>
-  <p>La vente de vin est réservée aux personnes de 16 ans ou plus. Nous pouvons demander une preuve d’âge à la remise de la commande et la refuser à défaut.</p>
+  <p>La vente de boissons alcoolisées est réservée aux personnes de 16 ans ou plus. Nous pouvons demander une preuve d’âge à la remise de la commande et la refuser à défaut.</p>
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Commande et paiement</h2>
   <p>

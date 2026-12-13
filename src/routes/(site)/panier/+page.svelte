@@ -110,7 +110,7 @@
   {:else if loadFailed}
     <p class="mz-feedback mz-feedback--error">Le panier n’a pas pu se charger. <a class="mz-link" href="/panier" data-sveltekit-reload>Réessayer</a></p>
   {:else if !lines.length && !unavailable.length}
-    <p class="mz-empty">Votre panier est vide. <a class="mz-link" href="/vins">Découvrir nos vins →</a></p>
+    <p class="mz-empty">Votre panier est vide. <a class="mz-link" href="/vins">Voir le catalogue →</a></p>
   {:else}
     <div class="layout">
       <section class="mz-card lines" aria-label="Articles">
