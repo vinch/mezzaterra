@@ -1,0 +1,92 @@
+<script module lang="ts">
+  import { env as publicEnv } from "$env/dynamic/public";
+
+  /* CAPTCHA Cloudflare Turnstile : actif dès que la clé publique est définie (vérifié côté serveur
+     par verifyTurnstile, $lib/server/turnstile). */
+  const siteKey = publicEnv.PUBLIC_TURNSTILE_SITE_KEY || "";
+  export const TURNSTILE_ON = Boolean(siteKey);
+
+  type Turnstile = {
+    render: (el: HTMLElement, opts: Record<string, unknown>) => string;
+    reset: (id: string) => void;
+    remove: (id: string) => void;
+  };
+
+  function turnstile(): Turnstile | undefined {
+    return (window as unknown as { turnstile?: Turnstile }).turnstile;
+  }
+
+  function loadTurnstile(): Promise<void> {
+    if (turnstile()) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector<HTMLScriptElement>("script[data-turnstile]");
+      const script = existing ?? document.createElement("script");
+      script.addEventListener("load", () => resolve(), { once: true });
+      script.addEventListener("error", () => reject(), { once: true });
+      if (!existing) {
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.dataset.turnstile = "";
+        document.head.appendChild(script);
+      }
+    });
+  }
+</script>
+
+<script lang="ts">
+  import { onDestroy, onMount } from "svelte";
+
+  interface Props {
+    /** Action Turnstile (statistiques Cloudflare) : « contact », « commande »… */
+    action: string;
+    /** Jeton du défi réussi ; vide tant qu'il n'est pas passé ou après expiration. */
+    token?: string;
+    /** Le script Cloudflare n'a pas pu se charger. */
+    onloaderror?: () => void;
+  }
+
+  let { action, token = $bindable(""), onloaderror }: Props = $props();
+
+  let el = $state<HTMLDivElement>();
+  let id: string | null = null;
+
+  onMount(async () => {
+    if (!siteKey) return;
+    try {
+      await loadTurnstile();
+    } catch {
+      onloaderror?.();
+      return;
+    }
+    if (!el) return;
+    id = turnstile()!.render(el, {
+      sitekey: siteKey,
+      language: "fr",
+      theme: "light",
+      action,
+      callback: (t: string) => (token = t),
+      "expired-callback": () => (token = ""),
+      "error-callback": () => (token = ""),
+    });
+  });
+
+  onDestroy(() => {
+    if (id && typeof window !== "undefined") turnstile()?.remove(id);
+  });
+
+  /** Nouveau défi : un jeton ne sert qu'une fois (après un envoi refusé). */
+  export function reset() {
+    token = "";
+    if (id) turnstile()?.reset(id);
+  }
+</script>
+
+{#if siteKey}
+  <div class="turnstile" bind:this={el}></div>
+{/if}
+
+<style>
+  .turnstile {
+    min-height: 65px;
+  }
+</style>

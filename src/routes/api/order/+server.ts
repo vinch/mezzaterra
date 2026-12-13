@@ -4,6 +4,7 @@ import { CHECKOUT_BASE, stripe } from "$lib/server/stripe";
 import { supabaseAdmin } from "$lib/server/supabaseAdmin";
 import { cleanText as text, isValidEmail } from "$lib/contact";
 import { lotLabels, previewToken } from "$lib/server/shop";
+import { verifyTurnstile } from "$lib/server/turnstile";
 import { isUuid } from "$lib/publicData";
 import { CART_MAX_PER_LOT } from "$lib/cart.svelte";
 
@@ -16,7 +17,7 @@ import { CART_MAX_PER_LOT } from "$lib/cart.svelte";
 /** Session Stripe : 31 min (minimum 30) ; la réservation en base dure un peu plus (40 min). */
 const SESSION_TTL_S = 31 * 60;
 
-export const POST: RequestHandler = async ({ request, cookies, url }) => {
+export const POST: RequestHandler = async ({ request, cookies, url, getClientAddress }) => {
   const client = stripe();
   const db = supabaseAdmin();
   /* Boutique ouverte (ou aperçu) : vérifié par create_web_order, comme le stock et la zone. */
@@ -48,6 +49,10 @@ export const POST: RequestHandler = async ({ request, cookies, url }) => {
   }
   if (body.age_ok !== true) error(400, "La vente d’alcool est réservée aux personnes de 16 ans ou plus.");
   if (body.terms_ok !== true) error(400, "Merci d’accepter les conditions de vente.");
+  /* Anti-robot : chaque commande réserve du stock 40 min, un script pourrait tout bloquer. */
+  if (!(await verifyTurnstile(text(body.turnstileToken, 4096), getClientAddress))) {
+    error(403, "La vérification anti-robot a échoué. Merci de réessayer.");
+  }
 
   const { data, error: e } = await db.rpc("create_web_order", { p_order: order, p_items: items, p_preview: previewToken(cookies) });
   if (e) {

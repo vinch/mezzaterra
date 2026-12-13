@@ -8,6 +8,7 @@
   import { lotHref } from "$lib/productKinds";
   import { formatEUR } from "$lib/format";
   import QtyStepper from "$lib/components/site/QtyStepper.svelte";
+  import TurnstileWidget, { TURNSTILE_ON } from "$lib/components/site/TurnstileWidget.svelte";
 
   /**
    * Panier de la boutique en ligne : lignes (lues ici, prix du moment), retrait ou livraison,
@@ -25,6 +26,8 @@
   let termsOk = $state(false);
   let submitting = $state(false);
   let error = $state("");
+  let captcha = $state<TurnstileWidget>();
+  let turnstileToken = $state("");
 
   let canDeliver = $derived(data.shop.deliveryPostcodes.length > 0);
   let lines = $derived(
@@ -56,6 +59,10 @@
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     error = "";
+    if (TURNSTILE_ON && !turnstileToken) {
+      error = "Merci de confirmer que vous n’êtes pas un robot.";
+      return;
+    }
     submitting = true;
     try {
       const res = await fetch("/api/order", {
@@ -67,6 +74,7 @@
           ...form,
           age_ok: ageOk,
           terms_ok: termsOk,
+          turnstileToken,
         }),
       });
       const body = await res.json().catch(() => null);
@@ -76,6 +84,7 @@
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
       submitting = false;
+      captcha?.reset();
     }
   }
 </script>
@@ -165,6 +174,13 @@
           <input type="checkbox" required bind:checked={termsOk} />
           <span>J’accepte les <a class="mz-link" href="/conditions-de-vente" target="_blank">conditions de vente</a>.</span>
         </label>
+
+        <TurnstileWidget
+          bind:this={captcha}
+          bind:token={turnstileToken}
+          action="commande"
+          onloaderror={() => (error = "La vérification anti-robot n’a pas pu se charger. Rechargez la page.")}
+        />
 
         <button class="mz-btn mz-btn--block" type="submit" disabled={submitting || !lines.length || unavailable.length > 0 || zipOutOfZone}>
           {submitting ? "Ouverture du paiement…" : `Payer ${formatEUR(subtotal + fee)}`}

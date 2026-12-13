@@ -196,7 +196,7 @@ postaux de livraison, réglés dans Gestion → Boutique en ligne. Tant que la b
 public est inchangé (« Commander » ouvre le contact) ; le lien d'aperçu (`/apercu-boutique?t=<jeton>`)
 l'ouvre pour un seul navigateur (cookie de 30 jours) : les commandes y sont réelles, marquées « aperçu ».
 Ouverte, une fiche propose « Ajouter au panier », le panier (localStorage) mène à `/panier`, puis
-`/api/order` appelle `create_web_order` (prix et stock relus en base, zone de livraison vérifiée,
+`/api/order` (CAPTCHA Turnstile, comme le contact) appelle `create_web_order` (prix et stock relus en base, zone de livraison vérifiée,
 stock réservé 40 min dans `web_order`, retiré de `public_lot_availability`) et ouvre Stripe Checkout.
 Le webhook appelle `complete_web_order` : client trouvé ou créé, vente « En attente » (lignes, ligne
 « Livraison », note avec le mode de remise), paiement enregistré, vente « Payée » (stock sorti, facture

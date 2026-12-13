@@ -4,6 +4,7 @@ import type { RequestHandler } from "./$types";
 import { CONTACT_MIN_FILL_MS, cleanText, contactReason } from "$lib/contact";
 import { EMAIL_COLORS as C, contactFrom, contactTo, emailEyebrow, emailLayout, escapeHtml, isValidEmail, resendPost } from "$lib/server/email";
 import { supabaseAdmin } from "$lib/server/supabaseAdmin";
+import { verifyTurnstile } from "$lib/server/turnstile";
 
 /**
  * Formulaire de contact public → message enregistré (gestion, page Demandes) et email via Resend
@@ -21,19 +22,6 @@ const MAX_MESSAGE = 5000;
 
 function enabled(): boolean {
   return Boolean(env.RESEND_API_KEY && contactFrom());
-}
-
-async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
-  const secret = env.TURNSTILE_SECRET_KEY;
-  if (!secret) return true;
-  if (!token) return false;
-  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    body: new URLSearchParams({ secret, response: token, remoteip: ip }),
-  }).catch(() => null);
-  if (!res?.ok) return false;
-  const data = (await res.json().catch(() => null)) as { success?: boolean } | null;
-  return data?.success === true;
 }
 
 function renderHtml(rows: [string, string][], message: string): string {
@@ -72,13 +60,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   if (!isValidEmail(email)) throw error(400, "Cette adresse email ne semble pas valide.");
   if (!message) throw error(400, "Votre message est vide.");
 
-  let ip = "";
-  try {
-    ip = getClientAddress();
-  } catch {
-    /* Adaptateur sans adresse client : Turnstile s'en passe. */
-  }
-  if (!(await verifyTurnstile(cleanText(body.turnstileToken, 4096), ip))) {
+  if (!(await verifyTurnstile(cleanText(body.turnstileToken, 4096), getClientAddress))) {
     throw error(403, "La vérification anti-robot a échoué. Merci de réessayer.");
   }
 
