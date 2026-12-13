@@ -1,8 +1,8 @@
 import { json, error } from "@sveltejs/kit";
 import { env } from "$env/dynamic/private";
 import type { RequestHandler } from "./$types";
-import { CONTACT_EMAIL, CONTACT_MIN_FILL_MS, contactReason } from "$lib/contact";
-import { EMAIL_COLORS as C, emailLayout, escapeHtml, isValidEmail, resendPost } from "$lib/server/email";
+import { CONTACT_MIN_FILL_MS, contactReason } from "$lib/contact";
+import { EMAIL_COLORS as C, contactFrom, contactTo, emailEyebrow, emailLayout, escapeHtml, isValidEmail, resendPost } from "$lib/server/email";
 import { supabaseAdmin } from "$lib/server/supabaseAdmin";
 
 /**
@@ -19,12 +19,8 @@ import { supabaseAdmin } from "$lib/server/supabaseAdmin";
 
 const MAX_MESSAGE = 5000;
 
-function from(): string | undefined {
-  return env.CONTACT_FROM || env.CAMPAIGN_FROM;
-}
-
 function enabled(): boolean {
-  return Boolean(env.RESEND_API_KEY && from());
+  return Boolean(env.RESEND_API_KEY && contactFrom());
 }
 
 function clean(value: unknown, max = 200): string {
@@ -53,7 +49,7 @@ function renderHtml(rows: [string, string][], message: string): string {
     )
     .join("");
   const body = escapeHtml(message).replace(/\n/g, "<br>");
-  return emailLayout(`<p style="margin:0 0 16px;font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:${C.tealSoft}">Nouveau message — mezzaterra.be</p>
+  return emailLayout(`${emailEyebrow("Nouveau message — mezzaterra.be")}
 <table role="presentation" cellspacing="0" cellpadding="0" style="font-size:15px;margin-bottom:20px">${table}</table>
 <p style="margin:0;line-height:1.6;font-size:15px">${body}</p>
 <p style="margin:24px 0 0;font-size:13px;color:${C.muted}">Répondez directement à cet email pour écrire à l'expéditeur.</p>`);
@@ -135,8 +131,8 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     .join("\n")}\n\n${message}`;
 
   const send = resendPost("/emails", {
-    from: from(),
-    to: [env.CONTACT_TO || CONTACT_EMAIL],
+    from: contactFrom(),
+    to: [contactTo()],
     reply_to: name ? `${name.replace(/[<>"]/g, "")} <${email}>` : email,
     subject: `[Contact] ${reason.label}${subject ? ` — ${subject}` : ""} — ${name}`,
     text,

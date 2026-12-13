@@ -100,6 +100,11 @@ export function statusMenuItems(kind: StatusKind, status: string | null | undefi
   }));
 }
 
+/** `from` peut passer à `to` (mêmes règles que set_sale_status en base pour une vente). */
+export function canTransition(kind: StatusKind, from: string | null | undefined, to: string): boolean {
+  return !!STATUS_TRANSITIONS[kind][from || "pending"]?.includes(to);
+}
+
 /** Le statut peut encore changer : le badge devient un bouton. */
 export function canChangeStatus(kind: StatusKind, status: string | null | undefined): boolean {
   return !!STATUS_TRANSITIONS[kind][status || "pending"]?.length;

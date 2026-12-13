@@ -565,6 +565,7 @@ export type Database = {
           date: string
           id: string
           method: string
+          reference: string | null
           sale_id: string
         }
         Insert: {
@@ -573,6 +574,7 @@ export type Database = {
           date: string
           id?: string
           method: string
+          reference?: string | null
           sale_id: string
         }
         Update: {
@@ -581,6 +583,7 @@ export type Database = {
           date?: string
           id?: string
           method?: string
+          reference?: string | null
           sale_id?: string
         }
         Relationships: [
@@ -817,6 +820,7 @@ export type Database = {
           invoice_number: string | null
           note: string | null
           payment_method: string | null
+          payment_token: string
           status: string
           tasting_id: string | null
           total_price: number
@@ -831,6 +835,7 @@ export type Database = {
           invoice_number?: string | null
           note?: string | null
           payment_method?: string | null
+          payment_token?: string
           status?: string
           tasting_id?: string | null
           total_price: number
@@ -845,6 +850,7 @@ export type Database = {
           invoice_number?: string | null
           note?: string | null
           payment_method?: string | null
+          payment_token?: string
           status?: string
           tasting_id?: string | null
           total_price?: number
@@ -1510,6 +1516,10 @@ export type Database = {
           p_last_name: string
           p_tasting_id: string
         }
+        Returns: string
+      }
+      record_stripe_payment: {
+        Args: { p_amount_cents: number; p_reference: string; p_sale_id: string }
         Returns: string
       }
       save_live_preorder: {

@@ -4,7 +4,19 @@ import { env } from "$env/dynamic/private";
 
 import { errorMessage } from "$lib/async";
 
+import { CONTACT_EMAIL } from "$lib/contact";
+
 export { isValidEmail } from "$lib/contact";
+
+/** Expéditeur des messages de contact et des alertes : CONTACT_FROM, à défaut CAMPAIGN_FROM. */
+export function contactFrom(): string | undefined {
+  return env.CONTACT_FROM || env.CAMPAIGN_FROM;
+}
+
+/** Destinataire des messages de contact et des alertes : CONTACT_TO, gianni@mezzaterra.be par défaut. */
+export function contactTo(): string {
+  return env.CONTACT_TO || CONTACT_EMAIL;
+}
 
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -35,6 +47,11 @@ export function emailLayout(
 ${inner}
 </td></tr></table>${footer ? `\n${footer}` : ""}
 </td></tr></table></body></html>`;
+}
+
+/** Surtitre d'un email (« Nouveau message », « Paiement en ligne »), en petites capitales. */
+export function emailEyebrow(text: string): string {
+  return `<p style="margin:0 0 16px;font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:${EMAIL_COLORS.tealSoft}">${escapeHtml(text)}</p>`;
 }
 
 /** Délai max d'un appel à Resend : au-delà, l'envoi compte comme un échec au lieu de bloquer la route. */

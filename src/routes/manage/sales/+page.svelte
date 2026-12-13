@@ -26,6 +26,7 @@
   import {
     IconClock,
     IconDownload,
+    IconEuro,
     IconEye,
     IconGlasses,
     IconPencil,
@@ -46,6 +47,7 @@
     SALE_SORT_VALUES,
     TASTING_LINE_NOTE,
     globalDiscountAmount,
+    isAwaitingPayment,
     itemsSubtotal,
     lineDiscountError,
     lineDiscountLabel,
@@ -59,6 +61,7 @@
   import { invalidateAll } from "$app/navigation";
   import LotAutocomplete from "$lib/components/manage/LotAutocomplete.svelte";
   import CustomerAutocomplete from "$lib/components/manage/CustomerAutocomplete.svelte";
+  import PaymentLinkModal from "$lib/components/manage/PaymentLinkModal.svelte";
   import Spinner from "$lib/ui/Spinner.svelte";
   import Tabs from "$lib/ui/Tabs.svelte";
 
@@ -86,6 +89,8 @@
   let editingSale = $state<any>(null);
   let detailsSale = $state<any>(null);
   let detailsSaleItems = $state<any[]>([]);
+  /** Vente dont la modale « Lien de paiement » est ouverte. */
+  let paymentLinkSale = $state<any>(null);
 
   // Form fields
   let formData = $state({
@@ -641,6 +646,7 @@
     /* Payée ou livrée, la vente a sorti son stock : elle est figée (save_sale le refuse aussi). */
     if (isEditable("sale", st)) items.push({ label: "Modifier", icon: IconPencil, onSelect: () => openEditModal(sale) });
     items.push(...saleStatusItems(sale));
+    if (isAwaitingPayment(sale)) items.push({ label: "Lien de paiement", icon: IconEuro, onSelect: () => (paymentLinkSale = sale) });
     if (isEditable("sale", st)) {
       items.push({ label: "Supprimer…", icon: IconTrash, danger: true, separator: true, onSelect: () => askDelete(sale) });
     }
@@ -1173,6 +1179,14 @@
       {#if detailsSale?.status === "closed"}
         <Button onclick={() => downloadInvoice(detailsSale.id)}><IconDownload size={16} strokeWidth={1.75} /> Télécharger la facture</Button>
       {/if}
+      {#if detailsSale && isAwaitingPayment(detailsSale)}
+        <Button
+          onclick={() => {
+            paymentLinkSale = detailsSale;
+            closeDetailsModal();
+          }}><IconEuro size={16} strokeWidth={1.75} /> Lien de paiement</Button
+        >
+      {/if}
       {#if isEditable("sale", detailsSale?.status)}
         <Button
           onclick={() => {
@@ -1185,6 +1199,8 @@
       <Button variant="primary" onclick={closeDetailsModal}>Fermer</Button>
   {/snippet}
 </Modal>
+
+<PaymentLinkModal sale={paymentLinkSale} onclose={() => (paymentLinkSale = null)} />
 
 <style>
   .toolbar {

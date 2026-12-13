@@ -27,6 +27,7 @@
 		"@lucide/svelte": "^1.59.0",
 		"@supabase/supabase-js": "^2.53.0",
 		"jspdf": "^2.5.2",
-		"qrcode": "^1.5.4"
+		"qrcode": "^1.5.4",
+		"stripe": "^23.3.0"
 	}
 }

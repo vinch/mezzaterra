@@ -3,7 +3,7 @@ import { LINE_ITEMS_SELECT } from "./manageData";
 import { lineTotal } from "./analytics";
 import { formatEUR, formatPercent, toNumber } from "./format";
 import { lotProductLabel } from "./products";
-import { statusRank } from "./status";
+import { canTransition, statusRank } from "./status";
 
 /** Règles des ventes partagées par la page Ventes et la facture PDF. */
 
@@ -54,7 +54,17 @@ export const PAYMENT_METHOD_OPTIONS: { value: string; label: string }[] = [
   { value: "virement", label: "Virement" },
   { value: "payconiq_pro", label: "Payconiq pro" },
   { value: "payconiq_perso", label: "Payconiq perso" },
+  /* Enregistré par le webhook Stripe (lien de paiement) ; à choisir à la main si le webhook a manqué. */
+  { value: "stripe", label: "En ligne (Stripe)" },
 ];
+
+/**
+ * Vente encore à payer : elle peut passer à « Payée » et n'a pas de facture (numérotée au paiement ;
+ * une vente payée puis livrée la garde). Mêmes règles que record_stripe_payment en base.
+ */
+export function isAwaitingPayment(sale: { status: string | null; invoice_number: string | null }): boolean {
+  return canTransition("sale", sale.status, "paid") && !sale.invoice_number;
+}
 
 export function paymentMethodLabel(value: string | null | undefined): string {
   if (value == null || String(value).trim() === "") return "—";
