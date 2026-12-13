@@ -33,8 +33,8 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
   SELECT
-    s.enabled OR s.preview_token = p_preview,
-    NOT s.enabled AND s.preview_token = p_preview,
+    s.enabled OR s.preview_token IS NOT DISTINCT FROM p_preview,
+    NOT s.enabled AND s.preview_token IS NOT DISTINCT FROM p_preview,
     s.pickup_address,
     s.delivery_fee,
     s.delivery_postcodes
@@ -128,7 +128,8 @@ DECLARE
   v_id uuid;
 BEGIN
   SELECT * INTO s FROM shop_setting;
-  IF NOT (s.enabled OR s.preview_token = p_preview) THEN
+  -- IS NOT DISTINCT FROM : sans jeton (NULL), « = » donnerait NULL et laisserait passer.
+  IF NOT (s.enabled OR s.preview_token IS NOT DISTINCT FROM p_preview) THEN
     RAISE EXCEPTION 'La vente en ligne n’est pas ouverte.';
   END IF;
   IF v_fulfilment NOT IN ('pickup', 'delivery') THEN
