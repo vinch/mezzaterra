@@ -19,10 +19,12 @@ export type ShopState = {
   preview: boolean;
   pickupAddress: string | null;
   deliveryFee: number;
+  /** Livraison offerte à partir de ce montant de bouteilles ; null : jamais. */
+  freeDeliveryFrom: number | null;
   deliveryPostcodes: string[];
 };
 
-const CLOSED: ShopState = { open: false, preview: false, pickupAddress: null, deliveryFee: 0, deliveryPostcodes: [] };
+const CLOSED: ShopState = { open: false, preview: false, pickupAddress: null, deliveryFee: 0, freeDeliveryFrom: null, deliveryPostcodes: [] };
 
 /** Jeton d'aperçu du cookie, s'il a la forme d'un uuid. */
 export function previewToken(cookies: Cookies): string | undefined {
@@ -40,6 +42,7 @@ export async function shopState(cookies: Cookies, token = previewToken(cookies))
     preview: s.preview,
     pickupAddress: s.pickup_address,
     deliveryFee: toNumber(s.delivery_fee),
+    freeDeliveryFrom: s.free_delivery_from == null ? null : toNumber(s.free_delivery_from),
     deliveryPostcodes: s.delivery_postcodes,
   };
 }

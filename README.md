@@ -191,8 +191,9 @@ base de test. À appliquer avant de déployer le code, qui lit `payment_token` (
 le nouveau schéma).
 
 `20261214120000_web_shop.sql` ajoute la boutique en ligne, fermée par défaut. `shop_setting` (une seule
-ligne) porte l'interrupteur `enabled`, le jeton d'aperçu, l'adresse de retrait, le prix et les codes
-postaux de livraison, réglés dans Gestion → Boutique en ligne. Tant que la boutique est fermée, le site
+ligne) porte l'interrupteur `enabled`, le jeton d'aperçu, l'adresse de retrait, le prix de livraison, son
+seuil de gratuité et les codes postaux livrés, réglés dans Gestion → Boutique en ligne (au départ : 5 €,
+offerte dès 100 €, Écaussinnes, Braine-le-Comte et Soignies ; retrait sans adresse publiée). Tant que la boutique est fermée, le site
 public est inchangé (« Commander » ouvre le contact) ; le lien d'aperçu (`/apercu-boutique?t=<jeton>`)
 l'ouvre pour un seul navigateur (cookie de 30 jours) : les commandes y sont réelles, marquées « aperçu ».
 Ouverte, une fiche propose « Ajouter au panier », le panier (localStorage) mène à `/panier`, puis

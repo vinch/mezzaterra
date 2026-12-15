@@ -11,13 +11,16 @@ CREATE TABLE IF NOT EXISTS public.shop_setting (
   preview_token uuid NOT NULL DEFAULT gen_random_uuid(),
   pickup_address text,
   delivery_fee numeric(10, 2) NOT NULL DEFAULT 0 CHECK (delivery_fee >= 0),
+  -- Livraison offerte à partir de ce montant de bouteilles ; NULL : jamais.
+  free_delivery_from numeric(10, 2) CHECK (free_delivery_from > 0),
   -- Codes postaux livrés à domicile ; vide : retrait seulement.
   delivery_postcodes text[] NOT NULL DEFAULT '{}',
   updated_at timestamptz NOT NULL DEFAULT now()
 );
--- Zone de départ : Écaussinnes (7190, 7191), Braine-le-Comte (7090), Soignies (7060 à 7063).
-INSERT INTO public.shop_setting (id, delivery_postcodes)
-VALUES (true, '{7190,7191,7090,7060,7061,7062,7063}')
+-- Départ : livraison à 5 €, offerte dès 100 €, à Écaussinnes (7190, 7191), Braine-le-Comte (7090) et
+-- Soignies (7060 à 7063) ; retrait sans adresse publiée (convenue avec le client).
+INSERT INTO public.shop_setting (id, delivery_fee, free_delivery_from, delivery_postcodes)
+VALUES (true, 5, 100, '{7190,7191,7090,7060,7061,7062,7063}')
 ON CONFLICT DO NOTHING;
 
 ALTER TABLE public.shop_setting ENABLE ROW LEVEL SECURITY;
@@ -29,7 +32,8 @@ CREATE POLICY "shop_setting_admin_update" ON public.shop_setting FOR UPDATE TO a
 -- Ce que le site public lit : la boutique est-elle ouverte (ou en aperçu avec ce jeton) ? Le jeton
 -- d'aperçu lui-même n'est jamais renvoyé.
 CREATE OR REPLACE FUNCTION public.public_shop_settings(p_preview uuid DEFAULT NULL)
-RETURNS TABLE (open boolean, preview boolean, pickup_address text, delivery_fee numeric, delivery_postcodes text[])
+RETURNS TABLE (open boolean, preview boolean, pickup_address text, delivery_fee numeric, free_delivery_from numeric,
+               delivery_postcodes text[])
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
@@ -40,6 +44,7 @@ AS $$
     NOT s.enabled AND s.preview_token IS NOT DISTINCT FROM p_preview,
     s.pickup_address,
     s.delivery_fee,
+    s.free_delivery_from,
     s.delivery_postcodes
   FROM shop_setting s;
 $$;
@@ -178,7 +183,9 @@ BEGIN
     RAISE EXCEPTION 'Stock insuffisant : %. Ajustez votre panier.', v_short;
   END IF;
 
-  v_fee := CASE WHEN v_fulfilment = 'delivery' THEN s.delivery_fee ELSE 0 END;
+  -- v_total : montant des bouteilles à ce stade ; la livraison est offerte à partir du seuil.
+  v_fee := CASE WHEN v_fulfilment = 'delivery' AND (s.free_delivery_from IS NULL OR v_total < s.free_delivery_from)
+                THEN s.delivery_fee ELSE 0 END;
   v_total := v_total + v_fee;
 
   INSERT INTO web_order (expires_at, items, fulfilment, delivery_fee, total, first_name, last_name, email, phone,

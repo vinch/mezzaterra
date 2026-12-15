@@ -17,7 +17,7 @@
   <h1 class="mz-display mz-h2">Conditions de vente</h1>
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Vendeur</h2>
-  <p>Mezzaterra, [forme juridique et nom du titulaire], [adresse], numéro d’entreprise [BCE]. Contact : <a class="mz-link" href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>.</p>
+  <p>Mezzaterra, activité de Gianni [nom de famille], indépendant en personne physique, [adresse], numéro d’entreprise [BCE]. Contact : <a class="mz-link" href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>.</p>
   <p>Régime particulier de franchise des petites entreprises : nos prix sont des prix finaux, sans TVA.</p>
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Âge</h2>
@@ -31,8 +31,9 @@
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Retrait et livraison</h2>
   <p>
-    Nous vendons en Belgique uniquement. La commande se retire à l’adresse indiquée dans le panier, ou se livre à domicile par nos soins
-    dans les codes postaux proposés, aux frais indiqués. Nous vous contactons après la commande pour convenir du moment.
+    Nous vendons en Belgique uniquement. La commande se retire gratuitement, ou se livre à domicile par nos soins dans les codes
+    postaux proposés, aux frais indiqués dans le panier (livraison offerte au-delà du montant indiqué). Nous vous contactons après la
+    commande pour convenir du moment et, pour un retrait, du lieu.
   </p>
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Droit de rétractation</h2>

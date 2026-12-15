@@ -45,7 +45,7 @@
   let orders = $state.raw<WebOrder[]>([]);
   let orderSort = $state<SortState<keyof typeof ORDER_SORT_VALUES>>({ key: "date", dir: "desc" });
   let sortedOrders = $derived(sortedBy(orders, orderSort, ORDER_SORT_VALUES));
-  let form = $state({ pickup_address: "", delivery_fee: "", delivery_postcodes: "" });
+  let form = $state({ pickup_address: "", delivery_fee: "", free_delivery_from: "", delivery_postcodes: "" });
   let saving = $state(false);
   let confirmOpen = $state(false);
 
@@ -68,6 +68,7 @@
       form = {
         pickup_address: s.data.pickup_address ?? "",
         delivery_fee: String(s.data.delivery_fee ?? 0),
+        free_delivery_from: s.data.free_delivery_from == null ? "" : String(s.data.free_delivery_from),
         delivery_postcodes: (s.data.delivery_postcodes ?? []).join(", "),
       };
     } catch (e) {
@@ -106,12 +107,18 @@
       error = "Frais de livraison : un montant en euros, par exemple 5 ou 7,50 (0 : offerte).";
       return;
     }
+    if (form.free_delivery_from.trim() && !/^\d+([.,]\d{1,2})?$/.test(form.free_delivery_from.trim())) {
+      error = "Livraison offerte dès : un montant en euros, ou vide pour jamais.";
+      return;
+    }
     const fee = toNumber(form.delivery_fee);
+    const freeFrom = toNumber(form.free_delivery_from);
     saving = true;
     try {
       await update({
         pickup_address: form.pickup_address.trim() || null,
         delivery_fee: fee,
+        free_delivery_from: freeFrom > 0 ? freeFrom : null,
         delivery_postcodes: [...new Set(form.delivery_postcodes.split(/[\s,;]+/).map((z) => z.trim()).filter(Boolean))],
       });
       form.delivery_postcodes = setting!.delivery_postcodes.join(", ");
@@ -153,7 +160,7 @@
         <Card title="Remise">
           <form class="ui-grid-2" onsubmit={save}>
             <div class="wide">
-              <Field id="shop-pickup" label="Adresse de retrait" help="Affichée dans le panier pour le retrait (gratuit).">
+              <Field id="shop-pickup" label="Adresse de retrait" help="Affichée dans le panier pour le retrait (gratuit). Vide : vous la donnez en convenant du moment.">
                 {#snippet children({ describedby })}
                   <input id="shop-pickup" class="ui-control" aria-describedby={describedby} bind:value={form.pickup_address} placeholder="Rue…, 7190 Écaussinnes" />
                 {/snippet}
@@ -164,11 +171,18 @@
                 <input id="shop-fee" class="ui-control" inputmode="decimal" aria-describedby={describedby} bind:value={form.delivery_fee} />
               {/snippet}
             </Field>
+            <Field id="shop-free-from" label="Livraison offerte dès (€)" help="Montant des bouteilles. Vide : jamais offerte.">
+              {#snippet children({ describedby })}
+                <input id="shop-free-from" class="ui-control" inputmode="decimal" aria-describedby={describedby} bind:value={form.free_delivery_from} />
+              {/snippet}
+            </Field>
+            <div class="wide">
             <Field id="shop-postcodes" label="Codes postaux livrés" help="Séparés par des virgules. Vide : retrait seulement.">
               {#snippet children({ describedby })}
                 <input id="shop-postcodes" class="ui-control" aria-describedby={describedby} bind:value={form.delivery_postcodes} placeholder="7190, 7191, 7090" />
               {/snippet}
             </Field>
+            </div>
             <div class="wide ui-row-actions">
               <Button variant="primary" type="submit" disabled={saving}>Enregistrer</Button>
             </div>

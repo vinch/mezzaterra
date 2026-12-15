@@ -40,7 +40,9 @@
   /* Lots du panier qui ne sont plus en vente (abandonnés, sans prix) : à retirer avant de payer. */
   let unavailable = $derived(Object.keys(cart.items).filter((id) => !loading && !lots[id]));
   let subtotal = $derived(lines.reduce((n, l) => n + l.lot.price * l.quantity, 0));
-  let fee = $derived(fulfilment === "delivery" ? data.shop.deliveryFee : 0);
+  /* Même règle que create_web_order : offerte dès le seuil (montant des bouteilles). */
+  let freeDelivery = $derived(data.shop.freeDeliveryFrom != null && subtotal >= data.shop.freeDeliveryFrom);
+  let fee = $derived(fulfilment === "delivery" && !freeDelivery ? data.shop.deliveryFee : 0);
   let zipOutOfZone = $derived(fulfilment === "delivery" && form.zip_code.trim().length >= 4 && !data.shop.deliveryPostcodes.includes(form.zip_code.trim()));
 
   onMount(async () => {
@@ -151,7 +153,7 @@
           {#if canDeliver}
             <label class="choice">
               <input type="radio" name="fulfilment" value="delivery" bind:group={fulfilment} />
-              <span><strong>Livraison à domicile</strong> — {data.shop.deliveryFee > 0 ? formatEUR(data.shop.deliveryFee) : "offerte"}<br /><span class="mz-muted">Par nos soins, aux codes postaux {data.shop.deliveryPostcodes.join(", ")}.</span></span>
+              <span><strong>Livraison à domicile</strong> — {data.shop.deliveryFee > 0 && !freeDelivery ? formatEUR(data.shop.deliveryFee) : "offerte"}<br /><span class="mz-muted">Par nos soins, aux codes postaux {data.shop.deliveryPostcodes.join(", ")}.{#if data.shop.deliveryFee > 0 && data.shop.freeDeliveryFrom != null && !freeDelivery} Offerte dès {formatEUR(data.shop.freeDeliveryFrom)} d’achat.{/if}</span></span>
             </label>
           {/if}
         </fieldset>

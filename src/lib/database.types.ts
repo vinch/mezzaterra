@@ -932,6 +932,7 @@ export type Database = {
       shop_setting: {
         Row: {
           delivery_fee: number
+          free_delivery_from: number | null
           delivery_postcodes: string[]
           enabled: boolean
           id: boolean
@@ -941,6 +942,7 @@ export type Database = {
         }
         Insert: {
           delivery_fee?: number
+          free_delivery_from?: number | null
           delivery_postcodes?: string[]
           enabled?: boolean
           id?: boolean
@@ -950,6 +952,7 @@ export type Database = {
         }
         Update: {
           delivery_fee?: number
+          free_delivery_from?: number | null
           delivery_postcodes?: string[]
           enabled?: boolean
           id?: boolean
@@ -1639,6 +1642,7 @@ export type Database = {
         Returns: {
           delivery_fee: number
           delivery_postcodes: string[]
+          free_delivery_from: number | null
           open: boolean
           pickup_address: string
           preview: boolean
