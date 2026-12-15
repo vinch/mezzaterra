@@ -15,7 +15,10 @@ CREATE TABLE IF NOT EXISTS public.shop_setting (
   delivery_postcodes text[] NOT NULL DEFAULT '{}',
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-INSERT INTO public.shop_setting (id) VALUES (true) ON CONFLICT DO NOTHING;
+-- Zone de départ : Écaussinnes (7190, 7191), Braine-le-Comte (7090), Soignies (7060 à 7063).
+INSERT INTO public.shop_setting (id, delivery_postcodes)
+VALUES (true, '{7190,7191,7090,7060,7061,7062,7063}')
+ON CONFLICT DO NOTHING;
 
 ALTER TABLE public.shop_setting ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "shop_setting_admin_select" ON public.shop_setting;
