@@ -190,6 +190,22 @@ test sont ignorés (la base est celle de la production) sauf `STRIPE_ALLOW_TEST_
 base de test. À appliquer avant de déployer le code, qui lit `payment_token` (l'ancien code marche sur
 le nouveau schéma).
 
+`20261214120000_web_shop.sql` ajoute la boutique en ligne, fermée par défaut. `shop_setting` (une seule
+ligne) porte l'interrupteur `enabled`, le jeton d'aperçu, l'adresse de retrait, le prix de livraison, son
+seuil de gratuité et les codes postaux livrés, réglés dans Gestion → Boutique en ligne (au départ : 5 €,
+offerte dès 100 €, Écaussinnes, Braine-le-Comte et Soignies ; retrait sans adresse publiée). Tant que la boutique est fermée, le site
+public est inchangé (« Commander » ouvre le contact) ; le lien d'aperçu (`/apercu-boutique?t=<jeton>`)
+l'ouvre pour un seul navigateur (cookie de 30 jours) : les commandes y sont réelles, marquées « aperçu ».
+Ouverte, une fiche propose « Ajouter au panier », le panier (localStorage) mène à `/panier`, puis
+`/api/order` (CAPTCHA Turnstile, comme le contact) appelle `create_web_order` (prix et stock relus en base, zone de livraison vérifiée,
+stock réservé 40 min dans `web_order`, retiré de `public_lot_availability`) et ouvre Stripe Checkout.
+Le webhook appelle `complete_web_order` : client trouvé ou créé, vente « En attente » (lignes, ligne
+« Livraison », note avec le mode de remise), paiement enregistré, vente « Payée » (stock sorti, facture
+numérotée), alerte email. Stock devenu insuffisant ou montant différent : la vente est créée mais reste
+« En attente », signalée par l'alerte et dans le détail de la vente. Une session Stripe expirée libère la
+réservation (`expire_web_order`). Sans cette migration, la boutique est lue comme fermée et le reste du
+site marche : elle s'applique avant ou après le code, après `20261213120000`.
+
 ```sh
 supabase link --project-ref wmerreifcpttrhxwmkmn
 supabase db push
@@ -207,6 +223,9 @@ pnpm update-types
 | `/huiles`, `/huiles/[id]` | Idem pour les huiles d'olive ; lien « Nos huiles » dès qu'une huile existe |
 | `/domaines/[id]` | Page d'un domaine : présentation, carte, cépages, tous ses vins |
 | `/paiement/[jeton]` | Paiement en ligne d'une vente (Stripe), lien envoyé depuis Ventes, non indexée |
+| `/panier`, `/commande/[id]` | Boutique en ligne (si ouverte) : panier, coordonnées, retrait ou livraison, paiement Stripe ; confirmation |
+| `/conditions-de-vente` | Conditions générales de vente de la boutique |
+| `/apercu-boutique?t=…` | Ouvre la boutique fermée pour ce navigateur (lien donné dans Gestion → Boutique en ligne) ; `?fin` la referme |
 | `/contact` | Formulaire de contact → Demandes dans la gestion, et email à gianni@mezzaterra.be (Resend), raison préremplie via `?raison=prive\|commande\|degustation\|pro\|autre` (+ `&sujet=…`), CAPTCHA Turnstile |
 | `/design-system` | Vitrine du design system (composants, tokens, règles) : référence pour tout nouvel écran, non indexée |
 
@@ -218,5 +237,6 @@ pnpm update-types
 | `/manage/insights` | Marges, rotation du stock, rentabilité des dégustations |
 | `/manage/customers/[id]` | Fiche client : historique, goûts, suggestions |
 | `/manage/campaigns` | Invitations et rappels par email (Resend, ou copier / messagerie) |
+| `/manage/shop` | Boutique en ligne : interrupteur d'ouverture, lien d'aperçu, retrait et livraison, dernières commandes |
 
 ⌘K / Ctrl+K ouvre la recherche globale dans la gestion.

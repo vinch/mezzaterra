@@ -55,6 +55,7 @@ export { default as IconRoute } from "@lucide/svelte/icons/route";
 export { default as IconSearch } from "@lucide/svelte/icons/search";
 export { default as IconSend } from "@lucide/svelte/icons/send";
 export { default as IconShare } from "@lucide/svelte/icons/share";
+export { default as IconShop } from "@lucide/svelte/icons/shopping-bag";
 export { default as IconSignal } from "@lucide/svelte/icons/chart-no-axes-column";
 export { default as IconSparkle } from "@lucide/svelte/icons/sparkles";
 export { default as IconTag } from "@lucide/svelte/icons/tag";

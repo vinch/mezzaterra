@@ -2,6 +2,7 @@ import { browser } from "$app/environment";
 import { updated } from "$app/state";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { escapeLike, fetchAllRows, supabase } from "./supabase";
+import { readLocal, writeLocal } from "./storage";
 
 /**
  * Mode dégustation live.
@@ -22,25 +23,6 @@ const GUEST_ID_KEY = "mz-guest-id";
 const PRESENCE_ID_KEY = "mz-presence-id";
 const PROFILE_KEY = "mz-guest-profile";
 
-function read<T>(key: string, fallback: T): T {
-  if (!browser) return fallback;
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function write(key: string, value: unknown) {
-  if (!browser) return;
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* Quota / navigation privée : tant pis, l'état reste en mémoire. */
-  }
-}
-
 function uuid(): string {
   if (browser && "randomUUID" in crypto) return crypto.randomUUID();
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
@@ -54,10 +36,10 @@ let guestId: string | null = null;
 
 export function getGuestId(): string {
   if (!browser) return uuid();
-  guestId ??= read<string | null>(GUEST_ID_KEY, null);
+  guestId ??= readLocal<string | null>(GUEST_ID_KEY, null);
   if (!guestId) {
     guestId = uuid();
-    write(GUEST_ID_KEY, guestId);
+    writeLocal(GUEST_ID_KEY, guestId);
   }
   return guestId;
 }
@@ -68,10 +50,10 @@ let presenceId: string | null = null;
 
 function getPresenceId(): string {
   if (!browser) return uuid();
-  presenceId ??= read<string | null>(PRESENCE_ID_KEY, null);
+  presenceId ??= readLocal<string | null>(PRESENCE_ID_KEY, null);
   if (!presenceId) {
     presenceId = uuid();
-    write(PRESENCE_ID_KEY, presenceId);
+    writeLocal(PRESENCE_ID_KEY, presenceId);
   }
   return presenceId;
 }
@@ -89,7 +71,7 @@ async function reloadIfOutdated() {
 }
 
 export function getProfile(): GuestProfile {
-  return read<GuestProfile>(PROFILE_KEY, { firstName: "", lastName: "", email: "", phone: "" });
+  return readLocal<GuestProfile>(PROFILE_KEY, { firstName: "", lastName: "", email: "", phone: "" });
 }
 
 /** « Prénom Nom », tel que l'invité l'a saisi. */
@@ -98,14 +80,14 @@ export function guestName(p: GuestProfile): string {
 }
 
 export function saveProfile(p: GuestProfile) {
-  write(PROFILE_KEY, p);
+  writeLocal(PROFILE_KEY, p);
 }
 
 /** Valeur rangée par dégustation dans le localStorage, sous la clé `${prefix}:${tastingId}`. */
 function perTasting<T>(prefix: string, parse: (stored: any) => T) {
   return {
-    get: (tastingId: string): T => parse(read(`${prefix}:${tastingId}`, null)),
-    save: (tastingId: string, value: T) => write(`${prefix}:${tastingId}`, value),
+    get: (tastingId: string): T => parse(readLocal(`${prefix}:${tastingId}`, null)),
+    save: (tastingId: string, value: T) => writeLocal(`${prefix}:${tastingId}`, value),
   };
 }
 

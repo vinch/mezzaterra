@@ -21,6 +21,7 @@
     productTitle,
   } from "$lib/products";
   import { formatEUR } from "$lib/format";
+  import { cart } from "$lib/cart.svelte";
   import { formatVolume, kindInfo, lotHref } from "$lib/productKinds";
 
   let { data } = $props();
@@ -72,6 +73,9 @@
   }
 
   let orderHref = $derived(contactHref("commande", [title, v.year, lotVolume(v)].filter(Boolean).join(" ")));
+  /* Boutique ouverte : un lot avec un prix se met au panier (le stock est revérifié à la commande). */
+  let buyable = $derived(data.shop.open && v.price != null && v.price > 0);
+  let inCart = $derived(cart.items[v.id] ?? 0);
 </script>
 
 <svelte:head>
@@ -154,7 +158,12 @@
         {/if}
 
         <div class="actions">
-          {#if !stock || stock.in_stock}
+          {#if buyable}
+            {#if stock?.in_stock}
+              <button type="button" class="mz-btn" onclick={() => cart.add(v.id)}>Ajouter au panier</button>
+              {#if inCart}<a class="mz-link in-cart" href="/panier">{inCart} dans le panier →</a>{/if}
+            {/if}
+          {:else if !stock || stock.in_stock}
             <a class="mz-btn" href={orderHref}>Commander {kind.thisLabel}</a>
           {/if}
           <button type="button" class="mz-btn mz-btn--ghost" onclick={share}>Partager</button>
@@ -290,6 +299,11 @@
     align-items: center;
     gap: 0.6rem;
     margin-top: 0.75rem;
+  }
+
+  .in-cart {
+    font-weight: 600;
+    font-size: 0.95rem;
   }
 
   .share-feedback {

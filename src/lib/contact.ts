@@ -10,6 +10,11 @@ export function isValidEmail(email: string): boolean {
   return EMAIL_RE.test(email);
 }
 
+/** Champ texte d'un formulaire public : chaîne nettoyée et tronquée, « » sinon. */
+export function cleanText(value: unknown, max = 200): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
 /** Lien `mailto:` ; adresse encodée : un « ? » ou un « & » saisi dans l'email ne doit pas ajouter de destinataire. */
 export function mailtoHref(email: string, opts: { subject?: string; body?: string } = {}): string {
   const to = encodeURIComponent(email).replace("%40", "@");

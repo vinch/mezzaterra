@@ -1,19 +1,24 @@
 <script lang="ts">
-  /** Nombre de bouteilles − / + du mode live (thème cave). La page borne la valeur. */
+  /**
+   * Nombre de bouteilles − / + : thème cave (mode live) ou papier (panier du site). La page borne la
+   * valeur ; `max` grise seulement le +.
+   */
   interface Props {
     value: number;
     onchange: (value: number) => void;
     size?: "md" | "sm";
+    tone?: "cave" | "paper";
+    max?: number;
     disabled?: boolean;
   }
 
-  let { value, onchange, size = "md", disabled = false }: Props = $props();
+  let { value, onchange, size = "md", tone = "cave", max = Infinity, disabled = false }: Props = $props();
 </script>
 
-<div class="stepper" class:small={size === "sm"} role="group" aria-label="Nombre de bouteilles">
+<div class="stepper" class:small={size === "sm"} class:paper={tone === "paper"} role="group" aria-label="Nombre de bouteilles">
   <button type="button" onclick={() => onchange(value - 1)} disabled={disabled || value <= 0} aria-label={value === 1 ? "Retirer" : "Une bouteille de moins"}>−</button>
   <output aria-live="polite">{value}</output>
-  <button type="button" onclick={() => onchange(value + 1)} {disabled} aria-label="Une bouteille de plus">+</button>
+  <button type="button" onclick={() => onchange(value + 1)} disabled={disabled || value >= max} aria-label="Une bouteille de plus">+</button>
 </div>
 
 <style>
@@ -39,6 +44,12 @@
 
   button:disabled {
     opacity: 0.3;
+  }
+
+  .paper {
+    background: var(--mz-white);
+    border-color: var(--mz-line);
+    color: var(--mz-ink);
   }
 
   output {

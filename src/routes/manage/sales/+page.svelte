@@ -94,6 +94,7 @@
   const PAYMENT_OUTCOME_NOTES: Record<string, string> = {
     amount_mismatch: "montant différent du total, à régler",
     already_settled: "vente déjà réglée, à rembourser",
+    stock_short: "stock insuffisant à la commande, à régler",
   };
   /** Vente dont la modale « Lien de paiement » est ouverte. */
   let paymentLinkSale = $state<any>(null);

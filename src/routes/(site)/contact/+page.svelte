@@ -1,12 +1,9 @@
 <script lang="ts">
   import { preventDefault } from "$lib/ui/events";
-  import { onDestroy, onMount, untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { page } from "$app/stores";
-  import { env as publicEnv } from "$env/dynamic/public";
   import { CONTACT_EMAIL, CONTACT_REASONS, contactReason } from "$lib/contact";
-
-  /* CAPTCHA Cloudflare Turnstile : actif dès que la clé publique est définie. */
-  const siteKey = publicEnv.PUBLIC_TURNSTILE_SITE_KEY || "";
+  import TurnstileWidget, { TURNSTILE_ON } from "$lib/components/site/TurnstileWidget.svelte";
 
   let reason = $state("");
   let subject = $state("");
@@ -22,9 +19,8 @@
   let errorMsg = $state("");
   let startedAt = Date.now();
 
-  let turnstileEl = $state<HTMLDivElement>();
-  let turnstileId: string | null = null;
-  let turnstileToken = "";
+  let captcha = $state<TurnstileWidget>();
+  let turnstileToken = $state("");
 
   /* La raison (et le sujet) viennent de l'URL : /contact?raison=prive&sujet=… */
   let lastQuery = "";
@@ -37,61 +33,9 @@
     subject = (params.get("sujet") || "").slice(0, 200);
   }
 
-  type Turnstile = {
-    render: (el: HTMLElement, opts: Record<string, unknown>) => string;
-    reset: (id: string) => void;
-    remove: (id: string) => void;
-  };
-
-  function turnstile(): Turnstile | undefined {
-    return (window as unknown as { turnstile?: Turnstile }).turnstile;
-  }
-
-  function loadTurnstile(): Promise<void> {
-    if (turnstile()) return Promise.resolve();
-    return new Promise((resolve, reject) => {
-      const existing = document.querySelector<HTMLScriptElement>("script[data-turnstile]");
-      const script = existing ?? document.createElement("script");
-      script.addEventListener("load", () => resolve(), { once: true });
-      script.addEventListener("error", () => reject(), { once: true });
-      if (!existing) {
-        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-        script.async = true;
-        script.dataset.turnstile = "";
-        document.head.appendChild(script);
-      }
-    });
-  }
-
-  onMount(async () => {
+  onMount(() => {
     startedAt = Date.now();
-    if (!siteKey) return;
-    try {
-      await loadTurnstile();
-    } catch {
-      errorMsg = "La vérification anti-robot n’a pas pu se charger. Rechargez la page ou écrivez-nous directement.";
-      return;
-    }
-    if (!turnstileEl) return;
-    turnstileId = turnstile()!.render(turnstileEl, {
-      sitekey: siteKey,
-      language: "fr",
-      theme: "light",
-      action: "contact",
-      callback: (token: string) => (turnstileToken = token),
-      "expired-callback": () => (turnstileToken = ""),
-      "error-callback": () => (turnstileToken = ""),
-    });
   });
-
-  onDestroy(() => {
-    if (turnstileId && typeof window !== "undefined") turnstile()?.remove(turnstileId);
-  });
-
-  function resetTurnstile() {
-    turnstileToken = "";
-    if (turnstileId) turnstile()?.reset(turnstileId);
-  }
 
   async function submit() {
     errorMsg = "";
@@ -103,7 +47,7 @@
       errorMsg = "Prénom, email et message sont obligatoires.";
       return;
     }
-    if (siteKey && !turnstileToken) {
+    if (TURNSTILE_ON && !turnstileToken) {
       errorMsg = "Merci de confirmer que vous n’êtes pas un robot.";
       return;
     }
@@ -139,7 +83,7 @@
     status = "idle";
     const body = res ? await res.json().catch(() => null) : null;
     errorMsg = body?.message || "L’envoi a échoué. Merci de réessayer dans un instant.";
-    resetTurnstile();
+    captcha?.reset();
   }
   /* Lu dès l'initialisation (rendu serveur compris), puis à chaque navigation côté client. */
   syncFromUrl($page.url.searchParams);
@@ -236,8 +180,15 @@
           <label for="contact-website">Site web</label>
           <input id="contact-website" bind:value={website} tabindex="-1" autocomplete="off" />
         </div>
-        {#if siteKey}
-          <div class="full captcha" bind:this={turnstileEl}></div>
+        {#if TURNSTILE_ON}
+          <div class="full">
+            <TurnstileWidget
+              bind:this={captcha}
+              bind:token={turnstileToken}
+              action="contact"
+              onloaderror={() => (errorMsg = "La vérification anti-robot n’a pas pu se charger. Rechargez la page ou écrivez-nous directement.")}
+            />
+          </div>
         {/if}
         <div class="full actions">
           <button class="mz-btn" type="submit" disabled={status === "sending"}>
@@ -341,10 +292,6 @@
     width: 1px;
     height: 1px;
     overflow: hidden;
-  }
-
-  .captcha {
-    min-height: 65px;
   }
 
   .actions {

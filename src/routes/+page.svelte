@@ -4,6 +4,7 @@
   import { page } from "$app/stores";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
   import SiteNav from "$lib/components/site/SiteNav.svelte";
+  import ShopPreviewBar from "$lib/components/site/ShopPreviewBar.svelte";
   import AbruzzoMap from "$lib/components/site/AbruzzoMap.svelte";
   import { supabase } from "$lib/supabase";
 
@@ -87,9 +88,10 @@
   <meta property="og:image" content="{$page.url.origin}/logo.png" />
 </svelte:head>
 
+{#if data.shop.preview}<ShopPreviewBar />{/if}
 <div class="page">
   <header class="mz-container home-top">
-    <SiteNav kinds={data.catalogKinds} />
+    <SiteNav kinds={data.catalogKinds} shopOpen={data.shop.open} />
   </header>
 
   <main class="mz-container home">
