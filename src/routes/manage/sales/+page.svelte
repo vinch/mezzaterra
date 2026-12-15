@@ -26,6 +26,7 @@
   import {
     IconClock,
     IconDownload,
+    IconEuro,
     IconEye,
     IconGlasses,
     IconPencil,
@@ -46,6 +47,7 @@
     SALE_SORT_VALUES,
     TASTING_LINE_NOTE,
     globalDiscountAmount,
+    isPayableOnline,
     itemsSubtotal,
     lineDiscountError,
     lineDiscountLabel,
@@ -59,6 +61,7 @@
   import { invalidateAll } from "$app/navigation";
   import LotAutocomplete from "$lib/components/manage/LotAutocomplete.svelte";
   import CustomerAutocomplete from "$lib/components/manage/CustomerAutocomplete.svelte";
+  import PaymentLinkModal from "$lib/components/manage/PaymentLinkModal.svelte";
   import Spinner from "$lib/ui/Spinner.svelte";
   import Tabs from "$lib/ui/Tabs.svelte";
 
@@ -86,6 +89,14 @@
   let editingSale = $state<any>(null);
   let detailsSale = $state<any>(null);
   let detailsSaleItems = $state<any[]>([]);
+  let detailsPayments = $state<{ amount: number; date: string; outcome: string | null }[]>([]);
+  /** Paiement en ligne à régler à la main (résultat de record_stripe_payment). */
+  const PAYMENT_OUTCOME_NOTES: Record<string, string> = {
+    amount_mismatch: "montant différent du total, à régler",
+    already_settled: "vente déjà réglée, à rembourser",
+  };
+  /** Vente dont la modale « Lien de paiement » est ouverte. */
+  let paymentLinkSale = $state<any>(null);
 
   // Form fields
   let formData = $state({
@@ -252,10 +263,16 @@
     resetForm();
   }
 
+  /** Paiements en ligne reçus (Stripe) ; une erreur de lecture n'empêche pas d'ouvrir le détail. */
+  async function loadSalePayments(saleId: string) {
+    const { data } = await supabase.from("payment").select("amount, date, outcome").eq("sale_id", saleId).order("date");
+    return data ?? [];
+  }
+
   async function openDetailsModal(sale: any) {
-    const items = await formLoad.run(() => loadSaleItems(sale.id));
-    if (!items) return;
-    detailsSaleItems = items;
+    const loaded = await formLoad.run(() => Promise.all([loadSaleItems(sale.id), loadSalePayments(sale.id)]));
+    if (!loaded) return;
+    [detailsSaleItems, detailsPayments] = loaded;
     detailsSale = sale;
     showDetailsModal = true;
   }
@@ -264,6 +281,7 @@
     showDetailsModal = false;
     detailsSale = null;
     detailsSaleItems = [];
+    detailsPayments = [];
   }
 
   async function downloadInvoice(saleId: string) {
@@ -641,6 +659,7 @@
     /* Payée ou livrée, la vente a sorti son stock : elle est figée (save_sale le refuse aussi). */
     if (isEditable("sale", st)) items.push({ label: "Modifier", icon: IconPencil, onSelect: () => openEditModal(sale) });
     items.push(...saleStatusItems(sale));
+    if (isPayableOnline(sale)) items.push({ label: "Lien de paiement", icon: IconEuro, onSelect: () => (paymentLinkSale = sale) });
     if (isEditable("sale", st)) {
       items.push({ label: "Supprimer…", icon: IconTrash, danger: true, separator: true, onSelect: () => askDelete(sale) });
     }
@@ -1128,6 +1147,18 @@
       {#if detailsSale.note}
         <div class="wide"><dt>Note</dt><dd>{detailsSale.note}</dd></div>
       {/if}
+      {#if detailsPayments.length}
+        <div class="wide">
+          <dt>Paiements en ligne</dt>
+          <dd>
+            {#each detailsPayments as p}
+              <div>
+                {formatEUR(p.amount)} le {formatDate(p.date)}{#if p.outcome && PAYMENT_OUTCOME_NOTES[p.outcome]}<span class="payment-flag"> · {PAYMENT_OUTCOME_NOTES[p.outcome]}</span>{/if}
+              </div>
+            {/each}
+          </dd>
+        </div>
+      {/if}
     </dl>
 
     {#if detailsSaleItems.length === 0}
@@ -1173,6 +1204,14 @@
       {#if detailsSale?.status === "closed"}
         <Button onclick={() => downloadInvoice(detailsSale.id)}><IconDownload size={16} strokeWidth={1.75} /> Télécharger la facture</Button>
       {/if}
+      {#if detailsSale && isPayableOnline(detailsSale) && !detailsPayments.length}
+        <Button
+          onclick={() => {
+            paymentLinkSale = detailsSale;
+            closeDetailsModal();
+          }}><IconEuro size={16} strokeWidth={1.75} /> Lien de paiement</Button
+        >
+      {/if}
       {#if isEditable("sale", detailsSale?.status)}
         <Button
           onclick={() => {
@@ -1186,7 +1225,14 @@
   {/snippet}
 </Modal>
 
+<PaymentLinkModal sale={paymentLinkSale} onclose={() => (paymentLinkSale = null)} />
+
 <style>
+  .payment-flag {
+    color: var(--warn);
+    font-weight: 600;
+  }
+
   .toolbar {
     display: flex;
     gap: 12px;

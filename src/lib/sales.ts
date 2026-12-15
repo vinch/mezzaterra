@@ -3,7 +3,7 @@ import { LINE_ITEMS_SELECT } from "./manageData";
 import { lineTotal } from "./analytics";
 import { formatEUR, formatPercent, toNumber } from "./format";
 import { lotProductLabel } from "./products";
-import { statusRank } from "./status";
+import { canTransition, statusRank } from "./status";
 
 /** Règles des ventes partagées par la page Ventes et la facture PDF. */
 
@@ -54,7 +54,21 @@ export const PAYMENT_METHOD_OPTIONS: { value: string; label: string }[] = [
   { value: "virement", label: "Virement" },
   { value: "payconiq_pro", label: "Payconiq pro" },
   { value: "payconiq_perso", label: "Payconiq perso" },
+  /* Enregistré par le webhook Stripe (lien de paiement) ; à choisir à la main si le webhook a manqué. */
+  { value: "stripe", label: "En ligne (Stripe)" },
 ];
+
+/** Montant minimum d'un paiement en ligne (Stripe), en euros. */
+export const ONLINE_PAYMENT_MIN_EUR = 0.5;
+
+/**
+ * Vente payable en ligne : elle peut passer à « Payée », n'a pas de facture (numérotée au paiement ;
+ * une vente payée puis livrée la garde) et atteint le minimum de Stripe. Même règle de statut que
+ * record_stripe_payment en base.
+ */
+export function isPayableOnline(sale: { status: string | null; invoice_number: string | null; total_price: unknown }): boolean {
+  return canTransition("sale", sale.status, "paid") && !sale.invoice_number && toNumber(sale.total_price) >= ONLINE_PAYMENT_MIN_EUR;
+}
 
 export function paymentMethodLabel(value: string | null | undefined): string {
   if (value == null || String(value).trim() === "") return "—";

@@ -173,6 +173,23 @@ email ; les anciens liens `?id=` marchent toujours. Laisser son email sur l'accu
 désinscription, une inscription à une dégustation non. À appliquer avant de déployer le code
 (l'ancien code marche sur le nouveau schéma).
 
+`20261213120000_sale_online_payment.sql` ouvre le paiement en ligne des ventes (Stripe). Chaque vente
+reçoit un jeton aléatoire (`sale.payment_token`) : son lien `/paiement/<jeton>`, donné depuis Ventes
+(« Lien de paiement », avec QR et email), montre la commande au client et ouvre un paiement Stripe
+Checkout (Bancontact, carte, Apple Pay, Google Pay) au total du moment. Le webhook
+`/api/stripe/webhook` appelle `record_stripe_payment` (réservée à `service_role`, idempotente) :
+paiement enregistré dans `payment` (référence Stripe unique), vente « Payée » par `set_sale_status`
+(stock sorti, facture numérotée, mode de paiement `stripe`), puis alerte email à `CONTACT_TO`. Un
+paiement dont le montant ne correspond plus au total, ou sur une vente déjà réglée (facture numérotée)
+ou supprimée, ne change pas le statut : il est signalé par l'alerte (renvoyée tant qu'elle n'est pas
+partie) et dans le détail de la vente (« Paiements en ligne »), et le lien ne propose plus de payer. Une
+vente qui a reçu un paiement ne se supprime plus. `assert_admin()` laisse passer `service_role` (le
+serveur), qui contournait déjà la RLS. La table `payment` passe sous RLS (admins seulement). Variables :
+`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` ; les événements Stripe de
+test sont ignorés (la base est celle de la production) sauf `STRIPE_ALLOW_TEST_EVENTS=true` sur une
+base de test. À appliquer avant de déployer le code, qui lit `payment_token` (l'ancien code marche sur
+le nouveau schéma).
+
 ```sh
 supabase link --project-ref wmerreifcpttrhxwmkmn
 supabase db push
@@ -189,6 +206,7 @@ pnpm update-types
 | `/vins`, `/vins/[id]` | Catalogue et fiches vin partageables (Open Graph) |
 | `/huiles`, `/huiles/[id]` | Idem pour les huiles d'olive ; lien « Nos huiles » dès qu'une huile existe |
 | `/domaines/[id]` | Page d'un domaine : présentation, carte, cépages, tous ses vins |
+| `/paiement/[jeton]` | Paiement en ligne d'une vente (Stripe), lien envoyé depuis Ventes, non indexée |
 | `/contact` | Formulaire de contact → Demandes dans la gestion, et email à gianni@mezzaterra.be (Resend), raison préremplie via `?raison=prive\|commande\|degustation\|pro\|autre` (+ `&sujet=…`), CAPTCHA Turnstile |
 | `/design-system` | Vitrine du design system (composants, tokens, règles) : référence pour tout nouvel écran, non indexée |
 
