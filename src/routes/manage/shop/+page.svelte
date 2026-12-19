@@ -17,20 +17,28 @@
   import Spinner from "$lib/ui/Spinner.svelte";
   import { IconExternal } from "$lib/ui/icons";
   import type { Tables } from "$lib/database.types";
+  import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "$lib/paymentMethods";
 
   /**
    * Boutique en ligne : l'interrupteur qui l'ouvre au public, le lien d'aperçu pour la tester avant,
-   * les réglages de remise (retrait, livraison) et les dernières commandes passées sur le site.
+   * le mode de paiement (en ligne ou à la remise), les réglages de remise (retrait, livraison) et les
+   * dernières commandes passées sur le site.
    */
   type Setting = Tables<"shop_setting">;
   type WebOrder = Pick<Tables<"web_order">, "id" | "created_at" | "status" | "expires_at" | "fulfilment" | "total" | "first_name" | "last_name" | "preview" | "sale_id"> & {
     sale: { status: string } | null;
   };
 
-  /* Payée, une commande devient une vente : son statut est celui de la vente (« En attente » si le
-     paiement est à régler : stock insuffisant, montant différent). */
+  /* Payée en ligne ou à payer à la remise, une commande devient une vente : son statut est celui de la
+     vente (« En attente » si le paiement est à régler : à la remise, stock insuffisant, montant
+     différent). À payer à la remise sans vente : la vente a été supprimée. */
   const status = (o: WebOrder) =>
-    o.sale ? { kind: "sale" as const, value: o.sale.status } : { kind: "web_order" as const, value: o.status === "open" && new Date(o.expires_at) <= new Date() ? "expired" : o.status };
+    o.sale
+      ? { kind: "sale" as const, value: o.sale.status }
+      : {
+          kind: "web_order" as const,
+          value: o.status === "placed" ? "cancelled" : o.status === "open" && new Date(o.expires_at) <= new Date() ? "expired" : o.status,
+        };
   const ORDER_SORT_VALUES = {
     date: (o: WebOrder) => o.created_at,
     customer: (o: WebOrder) => `${o.first_name} ${o.last_name}`,
@@ -99,6 +107,16 @@
     }
   }
 
+  async function savePayment(online: boolean) {
+    error = success = "";
+    try {
+      await update({ online_payment: online });
+      success = online ? "Les commandes se paient en ligne (Stripe)." : "Les commandes se paient à la remise.";
+    } catch (e) {
+      error = errorMessage(e);
+    }
+  }
+
   async function save(e: SubmitEvent) {
     e.preventDefault();
     error = success = "";
@@ -132,7 +150,7 @@
 
 </script>
 
-<ManagePageShell title="Boutique en ligne" subtitle="Vente sur le site avec paiement Stripe : ouverture, remise et commandes">
+<ManagePageShell title="Boutique en ligne" subtitle="Vente sur le site : ouverture, paiement, remise et commandes">
   {#if loading}
     <Spinner />
   {:else}
@@ -140,7 +158,7 @@
     {#if success}<div class="success-message" role="status">{success}</div>{/if}
     {#if setting}
       <div class="cards">
-        <Card title="Vente en ligne" subtitle={setting.enabled ? "Ouverte : les visiteurs peuvent commander et payer." : "Fermée : le site propose « Commander » vers le formulaire de contact."}>
+        <Card title="Vente en ligne" subtitle={setting.enabled ? "Ouverte : les visiteurs peuvent commander." : "Fermée : le site propose « Commander » vers le formulaire de contact."}>
           <div class="ui-row-actions">
             <Button variant="secondary" onclick={() => (confirmOpen = true)}>
               {setting.enabled ? "Fermer la vente en ligne" : "Ouvrir la vente en ligne"}
@@ -151,10 +169,30 @@
           </div>
           {#if !setting.enabled}
             <p class="t-caption hint">
-              L’aperçu ouvre la boutique pour votre navigateur seulement (30 jours). Une commande passée en aperçu est réelle : elle est
-              payée, crée une vente et sort le stock ; elle est marquée « aperçu ».
+              L’aperçu ouvre la boutique pour votre navigateur seulement (30 jours). Une commande passée en aperçu est réelle : elle crée
+              une vente (payée en ligne, ou en attente du paiement à la remise) ; elle est marquée « aperçu ».
             </p>
           {/if}
+        </Card>
+
+        <Card title="Paiement">
+          <div class="ui-row-actions" role="radiogroup" aria-label="Paiement des commandes">
+            {#each [{ online: false, label: "À la remise" }, { online: true, label: "En ligne (Stripe)" }] as o (o.online)}
+              <label class="ui-chip">
+                <input type="radio" name="shop-payment" checked={setting.online_payment === o.online} onchange={() => savePayment(o.online)} />
+                {o.label}
+              </label>
+            {/each}
+          </div>
+          <p class="t-caption hint">
+            {#if setting.online_payment}
+              Le client paie à la commande ({ONLINE_PAYMENT_METHODS}) ; la vente est créée « Payée ». Demande le compte
+              Stripe configuré (clés et webhook).
+            {:else}
+              Le client commande sans payer et règle à la remise, {PAY_ON_DELIVERY_METHODS}. La commande crée une vente « En attente », qui
+              réserve son stock : marquez-la payée à l’encaissement, ou supprimez-la si le client se désiste.
+            {/if}
+          </p>
         </Card>
 
         <Card title="Remise">
@@ -199,6 +237,7 @@
                   <SortHeader column="date" label="Date" firstDir="desc" bind:sort={orderSort} />
                   <SortHeader column="customer" label="Client" bind:sort={orderSort} />
                   <th scope="col">Remise</th>
+                  <th scope="col">Paiement</th>
                   <SortHeader column="status" label="Statut" bind:sort={orderSort} />
                   <SortHeader column="total" label="Total" num bind:sort={orderSort} />
                 </tr>
@@ -210,6 +249,7 @@
                     <td>{formatDate(o.created_at)}</td>
                     <td>{o.first_name} {o.last_name}{#if o.preview}<span class="t-muted"> · aperçu</span>{/if}</td>
                     <td>{o.fulfilment === "delivery" ? "Livraison" : "Retrait"}</td>
+                    <td>{o.status === "placed" ? "À la remise" : "En ligne"}</td>
                     <td>
                       {#if o.sale_id}<a href="/manage/sales?facture={o.sale_id}" aria-label="Voir la vente"><StatusBadge kind={st.kind} status={st.value} /></a>
                       {:else}<StatusBadge kind={st.kind} status={st.value} />{/if}
@@ -229,7 +269,7 @@
         title={setting.enabled ? "Fermer la vente en ligne ?" : "Ouvrir la vente en ligne ?"}
         message={setting.enabled
           ? "Le panier disparaît du site ; les paiements déjà commencés vont au bout."
-          : "Tous les visiteurs pourront commander et payer sur le site. Vérifiez avant les conditions de vente, les prix et la zone de livraison."}
+          : "Tous les visiteurs pourront commander sur le site. Vérifiez avant les conditions de vente, les prix et la zone de livraison."}
         confirmLabel={setting.enabled ? "Oui, fermer" : "Oui, ouvrir"}
         action={toggle}
       />

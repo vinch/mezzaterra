@@ -1,5 +1,6 @@
 <script lang="ts">
   import { CONTACT_EMAIL } from "$lib/contact";
+  import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "$lib/paymentMethods";
 
   /*
    * BROUILLON à faire relire avant d'ouvrir la vente en ligne : les [crochets] sont à compléter
@@ -25,8 +26,9 @@
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Commande et paiement</h2>
   <p>
-    Les prix sont ceux affichés au moment de la commande, en euros. La commande est ferme une fois payée en ligne (Bancontact, carte,
-    Apple Pay ou Google Pay, via Stripe). Vous recevez un reçu par email.
+    Les prix sont ceux affichés au moment de la commande, en euros. Selon ce que propose le panier, la commande se paie en ligne
+    ({ONLINE_PAYMENT_METHODS}, via Stripe ; vous recevez un reçu par email) ou à la remise, {PAY_ON_DELIVERY_METHODS}.
+    Elle est ferme une fois validée.
   </p>
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Retrait et livraison</h2>
@@ -48,8 +50,8 @@
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Données personnelles</h2>
   <p>
-    Vos coordonnées servent à traiter votre commande et à vous contacter pour sa remise. Le paiement est traité par Stripe ; nous ne
-    voyons jamais vos données de carte. Vous pouvez demander l’accès à vos données ou leur suppression à {CONTACT_EMAIL}.
+    Vos coordonnées servent à traiter votre commande et à vous contacter pour sa remise. Un paiement en ligne est traité par Stripe ;
+    nous ne voyons jamais vos données de carte. Vous pouvez demander l’accès à vos données ou leur suppression à {CONTACT_EMAIL}.
   </p>
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Litiges</h2>

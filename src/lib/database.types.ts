@@ -933,6 +933,7 @@ export type Database = {
         Row: {
           delivery_fee: number
           free_delivery_from: number | null
+          online_payment: boolean
           delivery_postcodes: string[]
           enabled: boolean
           id: boolean
@@ -943,6 +944,7 @@ export type Database = {
         Insert: {
           delivery_fee?: number
           free_delivery_from?: number | null
+          online_payment?: boolean
           delivery_postcodes?: string[]
           enabled?: boolean
           id?: boolean
@@ -953,6 +955,7 @@ export type Database = {
         Update: {
           delivery_fee?: number
           free_delivery_from?: number | null
+          online_payment?: boolean
           delivery_postcodes?: string[]
           enabled?: boolean
           id?: boolean
@@ -1574,6 +1577,10 @@ export type Database = {
         Args: { p_items: Json; p_order: Json; p_preview?: string }
         Returns: Json
       }
+      create_web_order_sale: {
+        Args: { p_method: string; p_order_id: string }
+        Returns: string
+      }
       create_lot: {
         Args: {
           p_copy_notes?: boolean
@@ -1643,6 +1650,7 @@ export type Database = {
           delivery_fee: number
           delivery_postcodes: string[]
           free_delivery_from: number | null
+          online_payment: boolean
           open: boolean
           pickup_address: string
           preview: boolean

@@ -92,3 +92,38 @@ export async function resendPost(
     return networkFailure(e);
   }
 }
+
+/**
+ * Alerte interne envoyée à CONTACT_TO (paiement reçu, commande en ligne) : surtitre, montant et
+ * client, paragraphes, note de bas. « sent », « disabled » (Resend non configuré) ou « failed ».
+ * `idempotencyKey` : une alerte rejouée (webhook) n'est envoyée qu'une fois.
+ */
+export async function sendAlert(a: {
+  subject: string;
+  title: string;
+  amount: string;
+  customer: string;
+  lines: string[];
+  footnote?: string;
+  idempotencyKey: string;
+}): Promise<"sent" | "disabled" | "failed"> {
+  const from = contactFrom();
+  if (!env.RESEND_API_KEY || !from) return "disabled";
+  const failure = await resendPost(
+    "/emails",
+    {
+      from,
+      to: [contactTo()],
+      subject: a.subject,
+      text: `${a.title} : ${a.amount} — ${a.customer}.\n\n${a.lines.join("\n")}${a.footnote ? `\n\n${a.footnote}` : ""}`,
+      html: emailLayout(`${emailEyebrow(a.title)}
+<p style="margin:0 0 12px;font-size:18px"><strong>${escapeHtml(a.amount)}</strong> — ${escapeHtml(a.customer)}</p>
+${a.lines.map((l) => `<p style="margin:0 0 8px;line-height:1.6;font-size:15px">${escapeHtml(l)}</p>`).join("\n")}${
+        a.footnote ? `\n<p style="margin:12px 0 0;font-size:13px;color:${EMAIL_COLORS.muted}">${escapeHtml(a.footnote)}</p>` : ""
+      }`),
+    },
+    a.idempotencyKey,
+  );
+  if (failure) console.error(`Alerte « ${a.subject} » non envoyée : ${failure}`);
+  return failure ? "failed" : "sent";
+}
