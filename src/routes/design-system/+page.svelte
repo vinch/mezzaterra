@@ -12,6 +12,7 @@
   import Card from "$lib/ui/Card.svelte";
   import Combobox, { type ComboOption } from "$lib/ui/Combobox.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
+  import CopyField from "$lib/ui/CopyField.svelte";
   import DataTable from "$lib/ui/DataTable.svelte";
   import SortHeader from "$lib/ui/SortHeader.svelte";
   import { sortedBy, type SortState } from "$lib/sort";
@@ -442,6 +443,7 @@
                   <textarea id="ds-notes" class="ui-control" rows="3" aria-describedby={describedby}></textarea>
                 {/snippet}
               </Field>
+              <CopyField id="ds-copy" label="Lien à copier · CopyField" value="https://mezzaterra.be/paiement/3f9c2a" />
               <div class="field-col">
                 <span class="t-label">Quantité · <code>Stepper</code></span>
                 <div class="row">

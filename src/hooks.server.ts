@@ -10,10 +10,16 @@ const MOVED: [from: string, to: string][] = [
   ["/tastings", "/degustations"],
 ];
 
-export const handle: Handle = ({ event, resolve }) => {
+export const handle: Handle = async ({ event, resolve }) => {
   const { pathname, search } = event.url;
   for (const [from, to] of MOVED) {
     if (pathname === from || pathname.startsWith(`${from}/`)) redirect(308, to + pathname.slice(from.length) + search);
   }
-  return resolve(event);
+  /* La gestion ne s'affiche jamais dans le cadre d'un autre site : pas de clic piégé sur « Autoriser » ou « Supprimer ». */
+  const response = await resolve(event);
+  if (pathname === "/manage" || pathname.startsWith("/manage/")) {
+    response.headers.set("content-security-policy", "frame-ancestors 'none'");
+    response.headers.set("x-frame-options", "DENY");
+  }
+  return response;
 };

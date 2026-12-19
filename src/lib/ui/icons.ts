@@ -39,6 +39,7 @@ export { default as IconMail } from "@lucide/svelte/icons/mail";
 export { default as IconMailCheck } from "@lucide/svelte/icons/mail-check";
 export { default as IconMap } from "@lucide/svelte/icons/map";
 export { default as IconMapPin } from "@lucide/svelte/icons/map-pin";
+export { default as IconMic } from "@lucide/svelte/icons/mic";
 export { default as IconMenu } from "@lucide/svelte/icons/menu";
 export { default as IconMerge } from "@lucide/svelte/icons/merge";
 export { default as IconMinus } from "@lucide/svelte/icons/minus";
