@@ -238,33 +238,31 @@ pnpm update-types
 | `/manage/customers/[id]` | Fiche client : historique, goûts, suggestions |
 | `/manage/campaigns` | Invitations et rappels par email (Resend, ou copier / messagerie) |
 | `/manage/shop` | Boutique en ligne : interrupteur d'ouverture, lien d'aperçu, retrait et livraison, dernières commandes |
-| `/manage/oauth/consent` | Autorisation d'une application (Claude) à agir au nom de l'admin connecté : voir « Serveur MCP » |
+| `/manage/assistant` | Assistant IA : installer le serveur MCP dans Claude ou ChatGPT, outils disponibles |
+| `/manage/oauth/consent` | Autorisation d'un assistant (Claude, ChatGPT) à agir au nom de l'admin connecté : voir « Serveur MCP » |
 
 ⌘K / Ctrl+K ouvre la recherche globale dans la gestion.
 
 ## Serveur MCP (gestion à la voix)
 
-`/api/mcp` est un serveur MCP pour les admins : depuis l'app Claude, à la voix ou par écrit, on
+`/api/mcp` est un serveur MCP pour les admins : depuis Claude ou ChatGPT, à la voix ou par écrit, on
 cherche un produit ou un client, on entre ou sort du stock (dégustation, cadeau, casse, achat…), on
 crée un client ou une vente « En attente ». Chaque écriture demande l'identifiant exact donné par une
-recherche ; si plusieurs lots ou clients correspondent, Claude demande lequel. Outils dans
-`src/lib/server/mcp/tools.ts`.
+recherche ; si plusieurs lots ou clients correspondent, l'assistant demande lequel.
+
+- Mode d'emploi pour l'équipe (installation dans Claude et ChatGPT, outils, garde-fous) : page
+  `/manage/assistant` de la gestion.
+- Outils : définis dans `src/lib/mcp.ts` (description pour l'assistant, résumé et exemple pour la
+  page) et implémentés dans `src/lib/server/mcp/tools.ts`.
 
 La connexion passe par le serveur OAuth 2.1 de Supabase Auth (bêta) : l'admin se connecte avec son
-compte habituel et autorise Claude sur `/manage/oauth/consent`. Le jeton obtenu est un jeton
+compte habituel et autorise l'assistant sur `/manage/oauth/consent`. Le jeton obtenu est un jeton
 utilisateur Supabase : les outils passent par la RLS et `is_admin()`, sans clé `service_role`.
 
-Mise en place, une fois :
+Mise en place, une fois, dans le tableau de bord Supabase :
 
-1. Supabase → Authentication → JWT Keys : passer à des clés de signature asymétriques (ES256), exigées
-   par le serveur OAuth (les clés anon et service_role actuelles restent valables).
-2. Supabase → Authentication → OAuth Server : activer, chemin d'autorisation `/manage/oauth/consent`,
-   enregistrement dynamique des clients activé (Claude s'enregistre seul). Le domaine est la Site URL
-   (Authentication → URL Configuration).
-3. Dans Claude (Réglages → Connecteurs → Ajouter un connecteur personnalisé) : URL
-   `https://<domaine>/api/mcp`, puis se connecter et autoriser. Le connecteur sert ensuite aussi
-   dans l'app mobile.
-
-Un compte non admin est refusé. Un mouvement de stock saisi par erreur s'annule dans les 24 h
-(`undo_stock_movement`) ; au-delà, depuis la fiche de stock du lot.
-
+1. Authentication → JWT Keys : passer à des clés de signature asymétriques (ES256), exigées par le
+   serveur OAuth (les clés anon et service_role actuelles restent valables).
+2. Authentication → OAuth Server : activer, chemin d'autorisation `/manage/oauth/consent`,
+   enregistrement dynamique des clients activé (Claude et ChatGPT s'enregistrent seuls). Le domaine
+   est la Site URL (Authentication → URL Configuration).

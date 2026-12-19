@@ -10,11 +10,12 @@ import { escapeLike, fetchAllRows, NEW_ROW } from "$lib/supabase";
 import { customerDisplayLabel, lastNameLike, namesakes, phoneKey } from "$lib/customerDisplay";
 import { formatDate, formatEUR } from "$lib/format";
 import { errorMessage } from "$lib/async";
-import { bottlesLabel, signedQuantity, STOCK_REASONS, stockReasonLabel } from "$lib/stock";
+import { bottlesLabel, signedQuantity, stockReasonLabel } from "$lib/stock";
+import { MANUAL_STOCK_REASONS, MCP_TOOLS, REPEAT_MINUTES, UNDO_HOURS, type McpToolName } from "$lib/mcp";
 import { fuzzySearch } from "./match";
 
 /**
- * Outils du serveur MCP Mezzaterra, pour les admins qui gèrent à la voix (app Claude) : retrouver un
+ * Outils du serveur MCP Mezzaterra, pour les admins qui gèrent à la voix (Claude, ChatGPT) : retrouver un
  * produit ou un client, sortir ou entrer du stock, créer un client ou une vente. Chaque écriture
  * demande un identifiant exact, donné par une recherche : un nom mal compris ne touche jamais au
  * mauvais lot. Les règles restent celles de la base (RLS, fonctions SQL save_sale, assert_admin).
@@ -109,14 +110,16 @@ const isoDate = z
   .optional()
   .describe("Date au format AAAA-MM-JJ. Par défaut : aujourd'hui.");
 
-/** Raisons qu'un admin saisit à la main : la sortie d'une vente vient de son passage à « Payée ». */
-const MANUAL_REASONS = STOCK_REASONS.filter((r) => r.value !== "sale_out");
+/** Titre, description et nature d'un outil, depuis $lib/mcp (partagés avec la page /manage/assistant). */
+function toolInfo(name: McpToolName) {
+  const { title, description, access } = MCP_TOOLS[name];
+  return {
+    title,
+    description,
+    annotations: access === "read" ? { readOnlyHint: true } : { readOnlyHint: false, destructiveHint: access === "delete" },
+  };
+}
 
-/**
- * Une réponse perdue (réseau mobile) fait redicter ou relancer la même écriture : un mouvement ou une
- * vente identique enregistré depuis moins de ce délai est signalé au lieu d'être créé une seconde fois.
- */
-const REPEAT_MINUTES = 2;
 const confirmRepeat = z
   .boolean()
   .optional()
@@ -125,9 +128,6 @@ const confirmRepeat = z
 function sinceRepeatWindow(): string {
   return new Date(Date.now() - REPEAT_MINUTES * 60_000).toISOString();
 }
-
-/** Un mouvement saisi par erreur s'annule pendant ce délai ; au-delà, on corrige depuis la gestion. */
-const UNDO_HOURS = 24;
 
 type CustomerRow = Pick<
   Database["public"]["Tables"]["customer"]["Row"],
@@ -171,9 +171,7 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
   server.registerTool(
     "find_products",
     {
-      title: "Chercher un produit",
-      description:
-        "Cherche les lots (un vin ou une huile, une année, un contenant) par producteur, cuvée, appellation ou année. Donne pour chacun son prix, son stock et son lot_id. Passe seulement les mots utiles (« chiarasolo 2022 »). Plusieurs résultats proches : demande lequel avant d'écrire.",
+      ...toolInfo("find_products"),
       inputSchema: z.object({
         query: z.string().describe("Producteur, cuvée, appellation et/ou année, tels que dictés."),
         include_unavailable: z
@@ -181,7 +179,6 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
           .optional()
           .describe("Inclure les lots marqués « plus disponible ». Par défaut : non."),
       }),
-      annotations: { readOnlyHint: true },
     },
     safe(async ({ query, include_unavailable }) => {
       const [lots, stock] = await Promise.all([fetchLots(db), fetchStockMap(undefined, db)]);
@@ -199,17 +196,15 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
   server.registerTool(
     "record_stock_movement",
     {
-      title: "Entrer ou sortir du stock",
-      description: `Enregistre un mouvement de stock sur un lot : ${MANUAL_REASONS.map((r) => `${r.value} (${r.label}, ${r.type === "in" ? "entrée" : "sortie"})`).join(", ")}. La quantité est un nombre de bouteilles positif, le sens vient de la raison. Les ventes ne passent pas par ici : leur stock sort quand elles sont payées.`,
+      ...toolInfo("record_stock_movement"),
       inputSchema: z.object({
         lot_id: z.guid().describe("lot_id donné par find_products."),
-        reason: z.enum(MANUAL_REASONS.map((r) => r.value)),
+        reason: z.enum(MANUAL_STOCK_REASONS.map((r) => r.value)),
         quantity: z.number().int().positive().describe("Nombre de bouteilles (ou de contenants)."),
         date: isoDate,
         note: z.string().optional().describe("Précision libre (« dégustation chez Marc »)."),
         confirm_repeat: confirmRepeat,
       }),
-      annotations: { destructiveHint: false },
     },
     safe(async ({ lot_id, reason, quantity, date, note, confirm_repeat }) => {
       const delta = signedQuantity(reason, quantity);
@@ -249,10 +244,8 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
   server.registerTool(
     "undo_stock_movement",
     {
-      title: "Annuler un mouvement de stock",
-      description: `Supprime un mouvement saisi par erreur, dans les ${UNDO_HOURS} h qui suivent sa saisie. Pas les sorties de vente : on change alors le statut de la vente dans la gestion.`,
+      ...toolInfo("undo_stock_movement"),
       inputSchema: z.object({ movement_id: z.guid().describe("movement_id donné par record_stock_movement.") }),
-      annotations: { destructiveHint: true },
     },
     safe(async ({ movement_id }) => {
       const { data: move, error } = await db.from("stock_move").select("*").eq("id", movement_id).maybeSingle();
@@ -274,11 +267,8 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
   server.registerTool(
     "find_customers",
     {
-      title: "Chercher un client",
-      description:
-        "Cherche les clients par nom, prénom, société, email, téléphone ou ville. Donne leur customer_id. Plusieurs résultats proches : demande lequel.",
+      ...toolInfo("find_customers"),
       inputSchema: z.object({ query: z.string().describe("Nom, société, email, téléphone ou ville.") }),
-      annotations: { readOnlyHint: true },
     },
     safe(async ({ query }) => {
       const customers = await fetchCustomerRows(db);
@@ -302,9 +292,7 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
   server.registerTool(
     "create_customer",
     {
-      title: "Créer un client",
-      description:
-        "Crée une fiche client. Refuse si un client a déjà le même email, le même téléphone ou le même nom, et les liste : demande alors s'il s'agit de lui, et ne repasse create_anyway à true que si l'admin confirme que c'est une autre personne.",
+      ...toolInfo("create_customer"),
       inputSchema: z.object({
         /* Prénom et nom obligatoires, comme dans la gestion (factures, doublons par nom). */
         first_name: z.string().trim().min(1),
@@ -317,7 +305,6 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
         city: z.string().optional(),
         create_anyway: z.boolean().optional().describe("true seulement si l'admin confirme que ce n'est pas un client déjà listé."),
       }),
-      annotations: { destructiveHint: false },
     },
     safe(async ({ create_anyway, ...input }) => {
       const customer = {
@@ -359,9 +346,7 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
   server.registerTool(
     "create_sale",
     {
-      title: "Créer une vente",
-      description:
-        "Crée une vente « En attente » pour un client, au prix catalogue sauf prix précisé, dans la limite du stock de chaque lot. Le stock sort et la facture est numérotée quand la vente passe à « Payée », dans la gestion.",
+      ...toolInfo("create_sale"),
       inputSchema: z.object({
         customer_id: z.guid().describe("customer_id donné par find_customers ou create_customer."),
         items: z
@@ -381,7 +366,6 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
         note: z.string().optional(),
         confirm_repeat: confirmRepeat,
       }),
-      annotations: { destructiveHint: false },
     },
     safe(async ({ customer_id, items, date, payment_method, note, confirm_repeat }) => {
       const lotIds = [...new Set(items.map((i) => i.lot_id))];

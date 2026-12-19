@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { OAuthError, OAuthErrorCode, type AuthInfo, type OAuthTokenVerifier } from "@modelcontextprotocol/server";
 import { env as publicEnv } from "$env/dynamic/public";
 import type { Database } from "$lib/database.types";
+import { MCP_PATH } from "$lib/mcp";
 
 /**
  * Authentification du serveur MCP : Supabase Auth est le serveur OAuth 2.1 (Authentication > OAuth
@@ -9,9 +10,6 @@ import type { Database } from "$lib/database.types";
  * /manage/oauth/consent. Le jeton reçu est un jeton utilisateur Supabase ordinaire : les requêtes
  * des outils passent par la RLS et is_admin(), comme dans la gestion, sans clé service_role.
  */
-
-/** Chemin du serveur MCP, sur le domaine du site. */
-export const MCP_PATH = "/api/mcp";
 
 function supabaseUrl(): string {
   const url = publicEnv.PUBLIC_SUPABASE_URL;

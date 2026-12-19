@@ -9,7 +9,7 @@
 
   /**
    * Consentement OAuth (Supabase Auth, chemin d'autorisation /manage/oauth/consent) : un client MCP,
-   * l'app Claude par exemple, demande à agir au nom de l'admin connecté. La gestion a déjà exigé la
+   * Claude ou ChatGPT par exemple, demande à agir au nom de l'admin connecté. La gestion a déjà exigé la
    * connexion et le statut d'admin ; Supabase renvoie ensuite le navigateur vers le client.
    */
 
@@ -17,10 +17,10 @@
 
   /*
    * Le nom du client est choisi librement à son enregistrement (enregistrement dynamique) : seul le
-   * domaine de retour dit qui recevra l'accès. Claude (web, mobile) revient sur claude.ai ou claude.com,
-   * Claude Code sur localhost.
+   * domaine de retour dit qui recevra l'accès. Claude revient sur claude.ai ou claude.com, ChatGPT sur
+   * chatgpt.com, Claude Code sur localhost.
    */
-  const TRUSTED_HOSTS = ["claude.ai", "claude.com", "localhost", "127.0.0.1"];
+  const TRUSTED_HOSTS = ["claude.ai", "claude.com", "chatgpt.com", "localhost", "127.0.0.1"];
 
   function redirectHost(uri: string): string {
     try {
@@ -86,7 +86,7 @@
       </p>
       {#if !isTrusted(host)}
         <p class="warning-message">
-          {host} n’est pas un domaine de Claude. N’autorisez que si vous avez lancé vous-même cette connexion
+          {host} n’est ni Claude ni ChatGPT. N’autorisez que si vous avez lancé vous-même cette connexion
           depuis une application que vous connaissez.
         </p>
       {/if}

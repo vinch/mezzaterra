@@ -27,6 +27,7 @@
     IconMailCheck,
     IconMap,
     IconMapPin,
+    IconMic,
     IconMenu,
     IconProduct,
     IconReceipt,
@@ -93,7 +94,10 @@
     },
     {
       title: "Pilotage",
-      links: [{ href: "/manage/insights", label: "Analyses", icon: IconChart }],
+      links: [
+        { href: "/manage/insights", label: "Analyses", icon: IconChart },
+        { href: "/manage/assistant", label: "Assistant IA", icon: IconMic },
+      ],
     },
     {
       title: "Achats",
