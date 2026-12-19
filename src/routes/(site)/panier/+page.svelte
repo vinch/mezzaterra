@@ -97,8 +97,15 @@
   }
 </script>
 
-<!-- Retour arrière depuis Stripe : la page revient du cache, le bouton doit redevenir cliquable. -->
-<svelte:window onpageshow={(e) => e.persisted && (submitting = false)} />
+<!-- Retour arrière depuis Stripe ou la confirmation : la page revient du cache, le bouton redevient
+     cliquable et le panier est relu (vidé par la confirmation : pas de seconde commande). -->
+<svelte:window
+  onpageshow={(e) => {
+    if (!e.persisted) return;
+    submitting = false;
+    cart.load(true);
+  }}
+/>
 
 <svelte:head>
   <title>Panier — Mezzaterra</title>
