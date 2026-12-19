@@ -90,6 +90,8 @@
   let editingSale = $state<any>(null);
   let detailsSale = $state<any>(null);
   let detailsSaleItems = $state<any[]>([]);
+  /** Mode de paiement en cours d'enregistrement depuis le détail : la liste est bloquée. */
+  let savingPayment = $state(false);
   let detailsPayments = $state<{ amount: number; date: string; outcome: string | null }[]>([]);
   /** Paiement en ligne à régler à la main (résultat de record_stripe_payment). */
   const PAYMENT_OUTCOME_NOTES: Record<string, string> = {
@@ -293,19 +295,26 @@
    */
   async function changePaymentMethod(select: HTMLSelectElement) {
     const sale = detailsSale;
+    const method = select.value || null;
     error = "";
+    savingPayment = true;
     const { error: methodError } = await supabase.rpc("set_sale_payment_method", {
       p_sale_id: sale.id,
-      p_payment_method: select.value,
+      p_payment_method: method ?? "",
     });
+    savingPayment = false;
+    /* La modale a pu passer à une autre vente pendant l'appel : seule la liste est alors mise à jour. */
+    const stillOpen = detailsSale?.id === sale.id;
     if (methodError) {
-      select.value = sale.payment_method ?? "";
-      error = methodError.message;
+      if (stillOpen) {
+        select.value = sale.payment_method ?? "";
+        error = methodError.message;
+      }
       return;
     }
     /* Objet neuf, sans proxy, pour la liste (comme updateSaleStatus). */
-    const updated = { ...sale, payment_method: select.value || null };
-    detailsSale = updated;
+    const updated = { ...sale, payment_method: method };
+    if (stillOpen) detailsSale = updated;
     sales = sales.map((s) => (s.id === sale.id ? updated : s));
   }
 
@@ -1173,7 +1182,7 @@
         <div>
           <dt><label for="details-payment">Mode de paiement</label></dt>
           <dd>
-            <Select id="details-payment" value={detailsSale.payment_method ?? ""} onchange={(e) => changePaymentMethod(e.currentTarget)}>
+            <Select id="details-payment" value={detailsSale.payment_method ?? ""} disabled={savingPayment} onchange={(e) => changePaymentMethod(e.currentTarget)}>
               {@render paymentOptions("— Non renseigné —")}
             </Select>
           </dd>
