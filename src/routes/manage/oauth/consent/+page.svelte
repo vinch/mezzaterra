@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { page } from "$app/stores";
+  import type { OAuthAuthorizationDetails } from "@supabase/supabase-js";
   import { supabase } from "$lib/supabase";
   import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
   import Card from "$lib/ui/Card.svelte";
@@ -12,8 +13,6 @@
    * Claude ou ChatGPT par exemple, demande à agir au nom de l'admin connecté. La gestion a déjà exigé la
    * connexion et le statut d'admin ; Supabase renvoie ensuite le navigateur vers le client.
    */
-
-  type Details = { client: { name: string; uri: string }; redirect_uri: string; user: { email: string } };
 
   /*
    * Le nom du client est choisi librement à son enregistrement (enregistrement dynamique) : seul le
@@ -35,7 +34,7 @@
   }
 
   const authorizationId = $page.url.searchParams.get("authorization_id") ?? "";
-  let details = $state<Details | null>(null);
+  let details = $state<OAuthAuthorizationDetails | null>(null);
   let error = $state("");
   let busy = $state(false);
 

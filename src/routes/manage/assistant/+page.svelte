@@ -1,13 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { page } from "$app/stores";
-  import { env as publicEnv } from "$env/dynamic/public";
   import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
   import Card from "$lib/ui/Card.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import Field from "$lib/ui/Field.svelte";
+  import CopyField from "$lib/ui/CopyField.svelte";
   import Spinner from "$lib/ui/Spinner.svelte";
-  import { IconCheck, IconCopy } from "$lib/ui/icons";
   import { MCP_PATH, MCP_TOOLS, REPEAT_MINUTES, UNDO_HOURS } from "$lib/mcp";
 
   /**
@@ -19,31 +15,8 @@
   const tools = Object.entries(MCP_TOOLS);
   const ACCESS_LABELS = { read: "Lecture", write: "Écriture", delete: "Annulation" } as const;
 
-  let copied = $state(false);
-  /** Serveur OAuth de Supabase activé (null : vérification en cours ou impossible). */
-  let oauthEnabled = $state<boolean | null>(null);
-  let checking = $state(true);
-
-  onMount(async () => {
-    try {
-      const res = await fetch(`${publicEnv.PUBLIC_SUPABASE_URL}/.well-known/oauth-authorization-server/auth/v1`);
-      oauthEnabled = res.ok;
-    } catch {
-      oauthEnabled = null;
-    }
-    checking = false;
-  });
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-      copied = true;
-      setTimeout(() => (copied = false), 1500);
-    } catch {
-      /* Presse-papiers refusé : l'adresse est sélectionnée pour une copie à la main. */
-      document.querySelector<HTMLInputElement>("#mcp-url")?.select();
-    }
-  }
+  /* Serveur OAuth de Supabase activé ? Le site relaie ses métadonnées, en 502 tant qu'il est désactivé. */
+  const oauthCheck = fetch("/.well-known/oauth-authorization-server").then((res) => res.ok);
 </script>
 
 <svelte:head>
@@ -53,25 +26,20 @@
 <ManagePageShell title="Assistant IA" subtitle="Gérer le stock, les clients et les ventes en parlant à Claude ou à ChatGPT">
   <div class="stack">
     <Card title="Adresse du serveur" subtitle="À coller dans Claude ou ChatGPT, une fois par personne.">
-      {#if checking}
+      {#await oauthCheck}
         <Spinner />
-      {:else if oauthEnabled === false}
-        <p class="warning-message">
-          La connexion n’est pas encore activée côté Supabase : voir « Mise en place technique » plus bas avant
-          d’ajouter le connecteur.
-        </p>
-      {:else if oauthEnabled}
-        <p class="success-message">Connexion activée côté Supabase : le connecteur peut être ajouté.</p>
-      {/if}
+      {:then enabled}
+        {#if enabled}
+          <p class="success-message">Connexion activée côté Supabase : le connecteur peut être ajouté.</p>
+        {:else}
+          <p class="warning-message">
+            La connexion n’est pas encore activée côté Supabase : voir « Mise en place technique » plus bas avant
+            d’ajouter le connecteur.
+          </p>
+        {/if}
+      {/await}
       <div class="url-row">
-        <Field id="mcp-url" label="Adresse du serveur MCP">
-          {#snippet children({ describedby })}
-            <input id="mcp-url" class="ui-control" readonly value={url} aria-describedby={describedby} onfocus={(e) => e.currentTarget.select()} />
-          {/snippet}
-        </Field>
-        <Button size="sm" onclick={copy}>
-          {#if copied}<IconCheck size={14} strokeWidth={1.75} /> Copiée{:else}<IconCopy size={14} strokeWidth={1.75} /> Copier{/if}
-        </Button>
+        <CopyField id="mcp-url" label="Adresse du serveur MCP" value={url} copiedLabel="Copiée" />
       </div>
       <p class="t-muted">
         Seuls les comptes admin de la gestion peuvent se connecter. À la connexion, la gestion s’ouvre : connectez-vous
@@ -138,7 +106,7 @@
     <Card title="Garde-fous">
       <ul class="rules">
         <li>
-          Un nom mal compris ne touche jamais au mauvais vin : l’assistant cherche d’abord, et <strong>demande lequel</strong>
+          Un nom mal compris ne touche jamais au mauvais lot : l’assistant cherche d’abord, et <strong>demande lequel</strong>
           si plusieurs lots ou clients correspondent (autre année, autre contenant, homonyme).
         </li>
         <li>Après chaque écriture, l’assistant répète ce qui a été enregistré et le nouveau stock.</li>
@@ -187,16 +155,8 @@
   }
 
   .url-row {
-    display: flex;
-    gap: 8px;
-    align-items: flex-end;
     margin: 8px 0 12px;
     max-width: 560px;
-  }
-
-  .url-row :global(.field) {
-    flex: 1;
-    min-width: 0;
   }
 
   .tools {

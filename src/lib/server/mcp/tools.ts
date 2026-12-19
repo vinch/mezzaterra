@@ -53,14 +53,14 @@ function lotSearchText(lot: LotRow): string {
   return [lotLabel(lot), appellationText(lot.product?.appellation), productTypeLabel(lot.product?.product_type), kindInfo(lot.product).label].join(" ");
 }
 
-/** Au plus `max` résultats : « 15 lots sur 27 » quand la liste est coupée, pour que Claude fasse préciser. */
-function shown<T>(found: T[], max: number, noun: string): { items: T[]; heading: string } {
+/** Au plus `max` résultats : « 15 lots sur 27 » quand la liste est coupée, pour que Claude fasse préciser (`hint`). */
+function shown<T>(found: T[], max: number, noun: string, hint: string): { items: T[]; heading: string } {
   const items = found.slice(0, max);
   return {
     items,
     heading:
       found.length > max
-        ? `${max} ${noun} sur ${found.length} (liste coupée : fais préciser l'année, le producteur ou le nom)`
+        ? `${max} ${noun} sur ${found.length} (liste coupée : fais préciser ${hint})`
         : `${found.length} ${noun}`,
   };
 }
@@ -142,12 +142,21 @@ function describeCustomer(c: CustomerRow): string {
   return `${customerDisplayLabel(c)}${contact ? ` — ${contact}` : ""} (customer_id: ${c.id})`;
 }
 
-function fetchCustomerRows(db: Db, withPhoneOnly = false): Promise<CustomerRow[]> {
-  return fetchAllRows<CustomerRow>((from, to) => {
-    let query = db.from("customer").select(CUSTOMER_SELECT);
-    if (withPhoneOnly) query = query.not("phone_number", "is", null);
-    return query.order("id").range(from, to);
-  });
+function fetchCustomerRows(db: Db): Promise<CustomerRow[]> {
+  return fetchAllRows<CustomerRow>((from, to) => db.from("customer").select(CUSTOMER_SELECT).order("id").range(from, to));
+}
+
+/**
+ * Clients dont le numéro contient les 6 derniers chiffres de `phone`, quels que soient les séparateurs
+ * (« 0470/12.34.56 », « +32 470… ») : présélection en SQL, à comparer ensuite avec phoneKey.
+ */
+async function fetchCustomersByPhone(db: Db, phone: string): Promise<CustomerRow[]> {
+  const { data, error } = await db
+    .from("customer")
+    .select(CUSTOMER_SELECT)
+    .ilike("phone_number", `%${phone.slice(-6).split("").join("%")}%`);
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 function customerList(customers: CustomerRow[]): string {
@@ -185,7 +194,7 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       const candidates = include_unavailable ? lots : lots.filter((l) => !isDiscontinued(l));
       const found = fuzzySearch(candidates, query, lotSearchText);
       if (found.length) {
-        const { items, heading } = shown(found, 15, "lot(s)");
+        const { items, heading } = shown(found, 15, "lot(s)", "l'année, le producteur ou le nom");
         return text(`${heading} pour « ${query} » :\n${lotList(items, stock)}`);
       }
       const inStock = candidates.filter((l) => (stock.get(l.id) ?? 0) > 0);
@@ -271,16 +280,15 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       inputSchema: z.object({ query: z.string().describe("Nom, société, email, téléphone ou ville.") }),
     },
     safe(async ({ query }) => {
-      const customers = await fetchCustomerRows(db);
       /* Un numéro dicté arrive en morceaux (« 0470 12 34 56 ») : comparé entier, chiffres seuls. */
       const phone = /\p{L}/u.test(query) ? "" : phoneKey(query);
       const found =
         phone.length >= 6
-          ? customers.filter((c) => phoneKey(c.phone_number).endsWith(phone))
-          : fuzzySearch(customers, query, (c) =>
+          ? (await fetchCustomersByPhone(db, phone)).filter((c) => phoneKey(c.phone_number).endsWith(phone))
+          : fuzzySearch(await fetchCustomerRows(db), query, (c) =>
               [c.first_name, c.last_name, c.company_name, c.email, phoneKey(c.phone_number), c.city].filter(Boolean).join(" "),
             );
-      const { items, heading } = shown(found, 10, "client(s)");
+      const { items, heading } = shown(found, 10, "client(s)", "le prénom, la ville ou l'email");
       return text(
         found.length
           ? `${heading} pour « ${query} » :\n${customerList(items)}`
@@ -324,7 +332,7 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
           ...(customer.email ? [db.from("customer").select(CUSTOMER_SELECT).ilike("email", escapeLike(customer.email))] : []),
         ];
         /* Même numéro écrit autrement (« 0470/12.34.56 », « +32 470… ») : comparé chiffres seuls. */
-        const [results, withPhone] = await Promise.all([Promise.all(lookups), phone ? fetchCustomerRows(db, true) : []]);
+        const [results, withPhone] = await Promise.all([Promise.all(lookups), phone ? fetchCustomersByPhone(db, phone) : []]);
         const failed = results.find((r) => r.error);
         if (failed?.error) return failure(failed.error.message);
         const [byName, byEmail = []] = results.map((r) => r.data ?? []);
@@ -369,13 +377,17 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
     },
     safe(async ({ customer_id, items, date, payment_method, note, confirm_repeat }) => {
       const lotIds = [...new Set(items.map((i) => i.lot_id))];
-      const [{ data: customer, error: customerError }, lots, stock, day] = await Promise.all([
+      const [{ data: customer, error: customerError }, lots, stock, day, recent] = await Promise.all([
         db.from("customer").select(CUSTOMER_SELECT).eq("id", customer_id).maybeSingle(),
         fetchLots(db, lotIds),
         fetchStockMap(lotIds, db),
         date ?? today(db),
+        confirm_repeat
+          ? null
+          : db.from("sale").select("id, total_price").eq("customer_id", customer_id).gte("created_at", sinceRepeatWindow()),
       ]);
       if (customerError) return failure(customerError.message);
+      if (recent?.error) return failure(recent.error.message);
       if (!customer) return failure("Client introuvable : cherche-le avec find_customers.");
       const byId = new Map(lots.map((l) => [l.id, l]));
       const missing = lotIds.filter((id) => !byId.has(id));
@@ -397,19 +409,11 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
         );
       }
       const total = itemsSubtotal(lines);
-      if (!confirm_repeat) {
-        const { data: recent, error: recentError } = await db
-          .from("sale")
-          .select("id")
-          .match({ customer_id, total_price: total })
-          .gte("created_at", sinceRepeatWindow())
-          .limit(1);
-        if (recentError) return failure(recentError.message);
-        if (recent.length) {
-          return text(
-            `Pas créée : une vente de ${formatEUR(total)} pour ${customerDisplayLabel(customer)} a été créée il y a moins de ${REPEAT_MINUTES} min (sale_id: ${recent[0].id}). S'il s'agit bien d'une seconde vente, rappelle avec confirm_repeat: true.`,
-          );
-        }
+      const repeated = recent?.data?.find((s) => s.total_price === total);
+      if (repeated) {
+        return text(
+          `Pas créée : une vente de ${formatEUR(total)} pour ${customerDisplayLabel(customer)} a été créée il y a moins de ${REPEAT_MINUTES} min (sale_id: ${repeated.id}). S'il s'agit bien d'une seconde vente, rappelle avec confirm_repeat: true.`,
+        );
       }
       const { data: saleId, error } = await db.rpc("save_sale", {
         p_sale_id: NEW_ROW,
