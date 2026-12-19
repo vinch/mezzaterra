@@ -1,4 +1,6 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllRows, supabase } from "./supabase";
+import type { Database } from "./database.types";
 import { sortCustomersByLabel } from "./customerDisplay";
 import { byProductType, compareLotsByProducer, LOT_LABEL_SELECT } from "./products";
 import type { Country, Customer, Region, ProductType } from "./types";
@@ -44,11 +46,11 @@ export async function fetchPickerLots(): Promise<any[]> {
 /**
  * Bouteilles en stock par lot (vue `inventory`), éventuellement limitées à quelques
  * lots. Lève une erreur plutôt que de renvoyer une carte vide : un échec afficherait
- * sinon tout le catalogue en rupture.
+ * sinon tout le catalogue en rupture. `client` : celui d'un admin côté serveur (MCP).
  */
-export async function fetchStockMap(lotIds?: string[]): Promise<Map<string, number>> {
+export async function fetchStockMap(lotIds?: string[], client: SupabaseClient<Database> = supabase): Promise<Map<string, number>> {
   const rows = await fetchAllRows<{ lot_id: string | null; quantity_on_hand: number | null }>((from, to) => {
-    let query = supabase.from("inventory").select("lot_id, quantity_on_hand");
+    let query = client.from("inventory").select("lot_id, quantity_on_hand");
     if (lotIds) query = query.in("lot_id", lotIds);
     return query.order("lot_id").order("quantity_on_hand").range(from, to);
   });
@@ -75,7 +77,10 @@ export const LINE_ITEMS_SELECT = `price, quantity, lot_id, lot ( ${LOT_LABEL_SEL
  * Lève une erreur : une édition ouverte sans ses lignes les effacerait à l'enregistrement.
  */
 export async function fetchLineItems(parent: "sale" | "order", id: string, select: string): Promise<any[]> {
-  const { data, error } = await supabase.from(`${parent}_item`).select(select).eq(`${parent}_id`, id);
+  const { data, error } =
+    parent === "sale"
+      ? await supabase.from("sale_item").select(select).eq("sale_id", id)
+      : await supabase.from("order_item").select(select).eq("order_id", id);
   if (error) throw new Error(error.message);
   return data || [];
 }

@@ -21,6 +21,7 @@
   import { IconBox, IconPencil, IconPlus, IconTrash } from "$lib/ui/icons";
   import Spinner from "$lib/ui/Spinner.svelte";
   import { lotYearLabel, productTitle } from "$lib/products";
+  import { bottlesLabel, STOCK_REASONS, signedQuantity, stockReason, stockReasonLabel } from "$lib/stock";
 
   interface Props {
     data: PageData;
@@ -44,16 +45,6 @@
     return { reason: "", quantity: "", date: todayIso(), note: "" };
   }
   let formData = $state(emptyForm());
-
-  // Raisons de mouvement de stock (triées par ordre alphabétique)
-  const stockReasons = [
-    { value: "purchase_in", label: "Achat", type: "in" },
-    { value: "breakage_out", label: "Casse", type: "out" },
-    { value: "gift_out", label: "Cadeau", type: "out" },
-    { value: "tasting_out", label: "Dégustation", type: "out" },
-    { value: "test_out", label: "Test interne", type: "out" },
-    { value: "sale_out", label: "Vente payée", type: "out" },
-  ];
 
   /** Relit mouvements et stock après une modification (le premier chargement vient de +page.ts). */
   async function loadStockMoves() {
@@ -109,23 +100,10 @@
       return;
     }
 
-    // Garde-fou pour les quantités
-    let quantity = parseInt(formData.quantity);
-    const reasonObj = stockReasons.find((r) => r.value === formData.reason);
-
-    if (reasonObj) {
-      if (reasonObj.type === "in" && quantity < 0) {
-        // Pour les achats, enlever le signe négatif
-        quantity = Math.abs(quantity);
-      } else if (reasonObj.type === "out" && quantity > 0) {
-        // Pour les sorties, ajouter le signe négatif
-        quantity = -Math.abs(quantity);
-      }
-    }
-
     const moveData = {
       reason: formData.reason,
-      quantity: quantity,
+      /* Signe imposé par la raison : une sortie saisie « 3 » est enregistrée −3. */
+      quantity: signedQuantity(formData.reason, parseInt(formData.quantity)),
       date: formData.date,
       note: formData.note || null,
     };
@@ -168,28 +146,16 @@
   let subtitle = $derived(
     currentStock == null
       ? "Stock indisponible"
-      : `${currentStock} bouteille${Math.abs(currentStock) > 1 ? "s" : ""} en stock`,
+      : `${bottlesLabel(currentStock)} en stock`,
   );
 
-  function getReasonLabel(reason: string) {
-    const reasonObj = stockReasons.find((r) => r.value === reason);
-    return reasonObj ? reasonObj.label : reason;
-  }
-
   function getReasonType(reason: string) {
-    const reasonObj = stockReasons.find((r) => r.value === reason);
-    return reasonObj ? reasonObj.type : "out";
+    return stockReason(reason)?.type ?? "out";
   }
 
+  /** Une sortie s'affiche en valeur absolue dans le formulaire (le signe vient de la raison). */
   function normalizeQuantityForDisplay(quantity: number, reason: string) {
-    const reasonObj = stockReasons.find((r) => r.value === reason);
-    if (reasonObj) {
-      if (reasonObj.type === "out") {
-        // Pour les sorties, afficher la valeur absolue
-        return Math.abs(quantity).toString();
-      }
-    }
-    return quantity.toString();
+    return (stockReason(reason)?.type === "out" ? Math.abs(quantity) : quantity).toString();
   }
 </script>
 
@@ -231,7 +197,7 @@
           {@const type = getReasonType(move.reason)}
           <tr>
             <td>{formatDate(move.date)}</td>
-            <td>{getReasonLabel(move.reason)}</td>
+            <td>{stockReasonLabel(move.reason)}</td>
             <td class="num"><strong class="quantity {type}">{type === "in" ? "+" : "−"}{Math.abs(move.quantity)}</strong></td>
             <td>{move.note || "—"}</td>
             <td class="col-actions"><RowMenu items={rowItems(move)} label="Actions pour le mouvement du {formatDate(move.date)}" /></td>
@@ -249,7 +215,7 @@
     <Field id="reason" label="Raison" required>
       <Select id="reason" bind:value={formData.reason} required>
         <option value="">Sélectionner une raison</option>
-        {#each stockReasons as reason}
+        {#each STOCK_REASONS as reason}
           <option value={reason.value}>{reason.label}</option>
         {/each}
       </Select>
@@ -278,7 +244,7 @@
 <ConfirmDialog
   open={!!deleteTarget}
   title="Supprimer ce mouvement ?"
-  message={deleteTarget ? `Le mouvement du ${formatDate(deleteTarget.date)} (${getReasonLabel(deleteTarget.reason)}, ${Math.abs(deleteTarget.quantity)} bt.) sera supprimé et le stock recalculé.` : ""}
+  message={deleteTarget ? `Le mouvement du ${formatDate(deleteTarget.date)} (${stockReasonLabel(deleteTarget.reason)}, ${Math.abs(deleteTarget.quantity)} bt.) sera supprimé et le stock recalculé.` : ""}
   action={() => deleteMove(deleteTarget!)}
   oncancel={() => (deleteTarget = null)}
   ondone={() => (deleteTarget = null)}

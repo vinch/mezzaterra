@@ -2,6 +2,7 @@
   import "$lib/styles/manage-shared.css";
   import { supabase } from "$lib/supabase";
   import { countNewRequests } from "$lib/wishes";
+  import { readLocal, writeLocal } from "$lib/storage";
   import { afterNavigate, goto } from "$app/navigation";
   import { onMount, setContext, type Snippet } from "svelte";
   import { writable } from "svelte/store";
@@ -135,6 +136,28 @@
     void refreshCounts();
   });
 
+  /*
+   * Page demandée sans être connecté (lien d'une autorisation OAuth, d'une fiche…) : retenue une heure,
+   * le temps de la connexion par lien magique qui ramène sur /manage, puis rouverte.
+   */
+  const AFTER_LOGIN_KEY = "mz-after-login";
+
+  /** Sans session : page de connexion (en retenant la page demandée) ; connecté : page retenue, s'il y en a une. */
+  function routeForUser(user: unknown) {
+    if (!user) {
+      if ($page.url.pathname === "/manage") return;
+      writeLocal(AFTER_LOGIN_KEY, { path: $page.url.pathname + $page.url.search, at: Date.now() });
+      goto("/manage");
+      return;
+    }
+    const saved = readLocal<{ path?: unknown; at?: number } | null>(AFTER_LOGIN_KEY, null);
+    if (!saved) return;
+    localStorage.removeItem(AFTER_LOGIN_KEY);
+    if (typeof saved.path === "string" && saved.path.startsWith("/manage/") && Date.now() - (saved.at ?? 0) < 3600_000) {
+      goto(saved.path);
+    }
+  }
+
   async function checkAdmin(user: any) {
     if (!user) {
       isAdminStore.set(null);
@@ -174,9 +197,7 @@
       userStore.set(currentUser);
       await checkAdmin(currentUser);
 
-      if (!currentUser && $page.url.pathname !== "/manage") {
-        goto("/manage");
-      }
+      routeForUser(currentUser);
 
       checkingAuthStore.set(false);
       void refreshCounts();
@@ -190,9 +211,7 @@
         knownUserId = user?.id;
         userStore.set(user);
         void checkAdmin(user).then(refreshCounts);
-        if (!user && $page.url.pathname !== "/manage") {
-          goto("/manage");
-        }
+        routeForUser(user);
       });
       unsubscribeAuth = () => data.subscription.unsubscribe();
     })();
