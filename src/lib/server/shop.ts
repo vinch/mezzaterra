@@ -5,6 +5,7 @@ import { supabase } from "$lib/supabase";
 import { isUuid } from "$lib/publicData";
 import { toNumber } from "$lib/format";
 import { LOT_LABEL_SELECT, lotLabel } from "$lib/products";
+import { customerDisplayLabel } from "$lib/customerDisplay";
 
 /**
  * Boutique en ligne : ouverte par l'interrupteur de /manage/shop, ou en aperçu pour qui a le cookie
@@ -22,9 +23,19 @@ export type ShopState = {
   /** Livraison offerte à partir de ce montant de bouteilles ; null : jamais. */
   freeDeliveryFrom: number | null;
   deliveryPostcodes: string[];
+  /** Paiement en ligne (Stripe) ; sinon à la réception (espèces, Payconiq, virement). */
+  onlinePayment: boolean;
 };
 
-const CLOSED: ShopState = { open: false, preview: false, pickupAddress: null, deliveryFee: 0, freeDeliveryFrom: null, deliveryPostcodes: [] };
+const CLOSED: ShopState = {
+  open: false,
+  preview: false,
+  pickupAddress: null,
+  deliveryFee: 0,
+  freeDeliveryFrom: null,
+  deliveryPostcodes: [],
+  onlinePayment: false,
+};
 
 /** Jeton d'aperçu du cookie, s'il a la forme d'un uuid. */
 export function previewToken(cookies: Cookies): string | undefined {
@@ -44,6 +55,7 @@ export async function shopState(cookies: Cookies, token = previewToken(cookies))
     deliveryFee: toNumber(s.delivery_fee),
     freeDeliveryFrom: s.free_delivery_from == null ? null : toNumber(s.free_delivery_from),
     deliveryPostcodes: s.delivery_postcodes,
+    onlinePayment: s.online_payment,
   };
 }
 
@@ -51,4 +63,29 @@ export async function shopState(cookies: Cookies, token = previewToken(cookies))
 export async function lotLabels(db: SupabaseClient<Database>, ids: string[]): Promise<Map<string, string>> {
   const { data } = await db.from("lot").select(`id, ${LOT_LABEL_SELECT}`).in("id", ids);
   return new Map((data ?? []).map((l) => [l.id, lotLabel(l as any)]));
+}
+
+/** Ce qu'une alerte email dit d'un paiement ou d'une commande : client, titre et détails. */
+export type AlertContext = { customer: string; title: string; details: string[] };
+
+/** Alerte d'une commande en ligne : contenu, retrait ou livraison, coordonnées et message du client. */
+export async function webOrderAlert(db: SupabaseClient<Database>, orderId: string): Promise<AlertContext> {
+  const { data: o } = await db
+    .from("web_order")
+    .select("first_name, last_name, email, phone, fulfilment, address_line_1, zip_code, city, note, items, preview")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (!o) return { customer: "Client inconnu", title: "Commande en ligne", details: [] };
+  const items = (o.items ?? []) as { lot_id: string; quantity: number }[];
+  const labels = await lotLabels(db, items.map((i) => i.lot_id));
+  return {
+    customer: customerDisplayLabel(o),
+    title: o.preview ? "Commande en ligne (aperçu)" : "Commande en ligne",
+    details: [
+      ...items.map((i) => `${i.quantity} × ${labels.get(i.lot_id) ?? "produit"}`),
+      o.fulfilment === "delivery" ? `Livraison : ${o.address_line_1}, ${o.zip_code} ${o.city}` : "Retrait",
+      [o.email, o.phone].filter(Boolean).join(" · "),
+      ...(o.note ? [`Message : ${o.note}`] : []),
+    ],
+  };
 }

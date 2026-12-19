@@ -4,9 +4,9 @@ import type Stripe from "stripe";
 import type { RequestHandler } from "./$types";
 import { stripe } from "$lib/server/stripe";
 import { supabaseAdmin } from "$lib/server/supabaseAdmin";
-import { EMAIL_COLORS as C, contactFrom, contactTo, emailEyebrow, emailLayout, escapeHtml, resendPost } from "$lib/server/email";
+import { sendAlert } from "$lib/server/email";
 import { customerDisplayLabel } from "$lib/customerDisplay";
-import { lotLabels } from "$lib/server/shop";
+import { webOrderAlert, type AlertContext } from "$lib/server/shop";
 import { formatEUR } from "$lib/format";
 
 /**
@@ -35,62 +35,29 @@ const ORDER_NOTES: Record<string, string> = {
   order_missing: "Commande en ligne introuvable : rien n’a été enregistré, ce paiement est à rembourser depuis Stripe.",
 };
 type Db = NonNullable<ReturnType<typeof supabaseAdmin>>;
-/** Ce que l'alerte dit du paiement : client, et pour une commande en ligne, son contenu et sa remise. */
-type Context = { customer: string; title: string; details: string[] };
 
 function paymentReference(session: Stripe.Checkout.Session): string {
   const intent = session.payment_intent;
   return (typeof intent === "string" ? intent : intent?.id) ?? session.id;
 }
 
-/** Alerte email : « sent », « disabled » (Resend non configuré) ou « failed ». */
-async function notify(ctx: Context, note: string, amountCents: number, outcome: string, reference: string) {
-  const from = contactFrom();
-  if (!env.RESEND_API_KEY || !from) return "disabled";
+/** Alerte email du paiement : « sent », « disabled » (Resend non configuré) ou « failed ». */
+function notify(ctx: AlertContext, note: string, amountCents: number, outcome: string, reference: string) {
   const amount = formatEUR(amountCents / 100);
-  const lines = [note, ...ctx.details];
-  const failure = await resendPost(
-    "/emails",
-    {
-      from,
-      to: [contactTo()],
-      subject: `${outcome === "paid" ? `[${ctx.title}]` : "[Paiement à vérifier]"} ${amount} — ${ctx.customer}`,
-      text: `${ctx.title} : ${amount} — ${ctx.customer}.\n\n${lines.join("\n")}\n\nRéférence Stripe : ${reference}`,
-      html: emailLayout(`${emailEyebrow(ctx.title)}
-<p style="margin:0 0 12px;font-size:18px"><strong>${escapeHtml(amount)}</strong> — ${escapeHtml(ctx.customer)}</p>
-${lines.map((l) => `<p style="margin:0 0 8px;line-height:1.6;font-size:15px">${escapeHtml(l)}</p>`).join("\n")}
-<p style="margin:12px 0 0;font-size:13px;color:${C.muted}">Référence Stripe : ${escapeHtml(reference)}</p>`),
-    },
-    `payment-${reference}`,
-  );
-  if (failure) console.error(`Alerte de paiement non envoyée : ${failure}`);
-  return failure ? "failed" : "sent";
+  return sendAlert({
+    subject: `${outcome === "paid" ? `[${ctx.title}]` : "[Paiement à vérifier]"} ${amount} — ${ctx.customer}`,
+    title: ctx.title,
+    amount,
+    customer: ctx.customer,
+    lines: [note, ...ctx.details],
+    footnote: `Référence Stripe : ${reference}`,
+    idempotencyKey: `payment-${reference}`,
+  });
 }
 
-async function saleContext(db: Db, saleId: string): Promise<Context> {
+async function saleContext(db: Db, saleId: string): Promise<AlertContext> {
   const { data } = await db.from("sale").select("customer ( first_name, last_name, company_name )").eq("id", saleId).maybeSingle();
   return { customer: data?.customer ? customerDisplayLabel(data.customer) : "Client inconnu", title: "Paiement en ligne", details: [] };
-}
-
-async function orderContext(db: Db, orderId: string): Promise<Context> {
-  const { data: o } = await db
-    .from("web_order")
-    .select("first_name, last_name, email, phone, fulfilment, address_line_1, zip_code, city, note, items, preview")
-    .eq("id", orderId)
-    .maybeSingle();
-  if (!o) return { customer: "Client inconnu", title: "Commande en ligne", details: [] };
-  const items = (o.items ?? []) as { lot_id: string; quantity: number }[];
-  const labels = await lotLabels(db, items.map((i) => i.lot_id));
-  return {
-    customer: customerDisplayLabel(o),
-    title: o.preview ? "Commande en ligne (aperçu)" : "Commande en ligne",
-    details: [
-      ...items.map((i) => `${i.quantity} × ${labels.get(i.lot_id) ?? "produit"}`),
-      o.fulfilment === "delivery" ? `Livraison : ${o.address_line_1}, ${o.zip_code} ${o.city}` : "Retrait",
-      [o.email, o.phone].filter(Boolean).join(" · "),
-      ...(o.note ? [`Message : ${o.note}`] : []),
-    ],
-  };
 }
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -132,7 +99,7 @@ export const POST: RequestHandler = async ({ request }) => {
   const args = { p_amount_cents: session.amount_total, p_reference: reference };
   const { web_order_id: orderId, sale_id: saleId } = session.metadata ?? {};
   const target = orderId
-    ? { label: `commande ${orderId}`, notes: ORDER_NOTES, record: db.rpc("complete_web_order", { ...args, p_order_id: orderId }), context: orderContext(db, orderId) }
+    ? { label: `commande ${orderId}`, notes: ORDER_NOTES, record: db.rpc("complete_web_order", { ...args, p_order_id: orderId }), context: webOrderAlert(db, orderId) }
     : saleId
       ? { label: `vente ${saleId}`, notes: SALE_NOTES, record: db.rpc("record_stripe_payment", { ...args, p_sale_id: saleId }), context: saleContext(db, saleId) }
       : null;

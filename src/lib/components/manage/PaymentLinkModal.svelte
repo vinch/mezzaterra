@@ -5,6 +5,7 @@
   import { IconMail } from "$lib/ui/icons";
   import { mailtoHref } from "$lib/contact";
   import { formatEUR } from "$lib/format";
+  import { ONLINE_PAYMENT_METHODS } from "$lib/paymentMethods";
 
   /**
    * Lien de paiement en ligne d'une vente (/paiement/<payment_token>) : à copier, à envoyer par email
@@ -25,7 +26,7 @@
     email
       ? mailtoHref(email, {
           subject: "Votre commande Mezzaterra",
-          body: `Bonjour ${sale.customer?.first_name ?? ""},\n\nVoici le lien pour régler votre commande de ${formatEUR(sale.total_price)} en ligne (Bancontact, carte, Apple Pay ou Google Pay) :\n${url}\n\nMerci et à bientôt !`,
+          body: `Bonjour ${sale.customer?.first_name ?? ""},\n\nVoici le lien pour régler votre commande de ${formatEUR(sale.total_price)} en ligne (${ONLINE_PAYMENT_METHODS}) :\n${url}\n\nMerci et à bientôt !`,
         })
       : "",
   );

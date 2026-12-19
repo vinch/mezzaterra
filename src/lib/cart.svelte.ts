@@ -18,8 +18,9 @@ class Cart {
 
   private loaded = false;
 
-  load() {
-    if (!browser || this.loaded) return;
+  /** `force` : relit le localStorage (page revenue du cache, panier vidé ailleurs entre-temps). */
+  load(force = false) {
+    if (!browser || (this.loaded && !force)) return;
     this.loaded = true;
     const items: Record<string, number> = {};
     for (const [id, q] of Object.entries(readLocal<Record<string, unknown>>(KEY, {}) ?? {})) {

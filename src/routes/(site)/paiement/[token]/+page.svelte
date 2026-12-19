@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { formatEUR } from "$lib/format";
+  import { ONLINE_PAYMENT_METHODS } from "$lib/paymentMethods";
   import type { ActionData, PageData } from "./$types";
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -52,7 +53,7 @@
     </table>
 
     {#if paid}
-      <p class="done" role="status">Paiement reçu, merci ! Nous revenons vers vous pour la remise de votre commande.</p>
+      <p class="done" role="status">Paiement reçu, merci ! Nous revenons vers vous pour le retrait ou la livraison de votre commande.</p>
     {:else if data.received > 0 && !data.payable}
       <p class="mz-muted">Un paiement de {formatEUR(data.received)} a bien été reçu pour cette commande. Nous revenons vers vous pour la suite.</p>
     {:else if data.status === "cancelled"}
@@ -63,7 +64,7 @@
           {submitting ? "Ouverture du paiement…" : `Payer ${formatEUR(data.total)}`}
         </button>
       </form>
-      <p class="mz-muted note">Paiement sécurisé par Stripe : Bancontact, carte, Apple Pay ou Google Pay.</p>
+      <p class="mz-muted note">Paiement sécurisé par Stripe : {ONLINE_PAYMENT_METHODS}.</p>
     {:else}
       <p class="mz-muted">Cette commande ne se règle pas en ligne : <a class="mz-link" href="/contact">contactez-nous</a>.</p>
     {/if}

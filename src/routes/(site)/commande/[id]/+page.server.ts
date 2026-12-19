@@ -5,8 +5,9 @@ import { isUuid } from "$lib/publicData";
 import { toNumber } from "$lib/format";
 
 /**
- * Retour de Stripe après paiement d'une commande en ligne (/commande/<web_order.id>, identifiant
- * aléatoire). Le webhook peut arriver quelques secondes après le client : « open » = en cours.
+ * Confirmation d'une commande en ligne (/commande/<web_order.id>, identifiant aléatoire) : retour de
+ * Stripe après paiement (le webhook peut arriver quelques secondes après le client : « open » = en
+ * cours), ou commande à payer à la réception (« placed »).
  */
 export const load: PageServerLoad = async ({ params }) => {
   if (!isUuid(params.id)) error(404, "Commande introuvable");

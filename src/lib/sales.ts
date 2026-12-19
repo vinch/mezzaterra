@@ -70,6 +70,11 @@ export function isPayableOnline(sale: { status: string | null; invoice_number: s
   return canTransition("sale", sale.status, "paid") && !sale.invoice_number && toNumber(sale.total_price) >= ONLINE_PAYMENT_MIN_EUR;
 }
 
+/** Mode de paiement encore modifiable : vente pas encore payée (« En attente » ou « Livrée »), comme set_sale_payment_method en base. */
+export function canChangePaymentMethod(status: string | null | undefined): boolean {
+  return canTransition("sale", status, "paid");
+}
+
 export function paymentMethodLabel(value: string | null | undefined): string {
   if (value == null || String(value).trim() === "") return "—";
   const o = PAYMENT_METHOD_OPTIONS.find((p) => p.value === value);

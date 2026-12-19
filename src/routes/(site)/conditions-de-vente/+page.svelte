@@ -1,5 +1,6 @@
 <script lang="ts">
   import { CONTACT_EMAIL } from "$lib/contact";
+  import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "$lib/paymentMethods";
 
   /*
    * BROUILLON à faire relire avant d'ouvrir la vente en ligne : les [crochets] sont à compléter
@@ -21,12 +22,14 @@
   <p>Régime particulier de franchise des petites entreprises : nos prix sont des prix finaux, sans TVA.</p>
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Âge</h2>
-  <p>La vente de boissons alcoolisées est réservée aux personnes de 16 ans ou plus. Nous pouvons demander une preuve d’âge à la remise de la commande et la refuser à défaut.</p>
+  <p>La vente de boissons alcoolisées est réservée aux personnes de 16 ans ou plus. Nous pouvons demander une preuve d’âge à la réception de la commande et la refuser à défaut.</p>
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Commande et paiement</h2>
   <p>
-    Les prix sont ceux affichés au moment de la commande, en euros. La commande est ferme une fois payée en ligne (Bancontact, carte,
-    Apple Pay ou Google Pay, via Stripe). Vous recevez un reçu par email.
+    Les prix sont ceux affichés au moment de la commande, en euros. Selon ce que propose le panier, la commande se paie en ligne
+    ({ONLINE_PAYMENT_METHODS}, via Stripe ; vous recevez un reçu par email) ou à la réception,
+    {PAY_ON_DELIVERY_METHODS}.
+    Elle est ferme une fois validée.
   </p>
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Retrait et livraison</h2>
@@ -38,7 +41,7 @@
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Droit de rétractation</h2>
   <p>
-    Vous disposez de 14 jours après la remise de votre commande pour vous rétracter, sans justification, en nous écrivant. Les
+    Vous disposez de 14 jours après la réception de votre commande pour vous rétracter, sans justification, en nous écrivant. Les
     bouteilles sont à nous rendre non ouvertes, dans leur état d’origine ; nous vous remboursons dans les 14 jours suivant leur retour,
     par le moyen de paiement utilisé.
   </p>
@@ -48,8 +51,8 @@
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Données personnelles</h2>
   <p>
-    Vos coordonnées servent à traiter votre commande et à vous contacter pour sa remise. Le paiement est traité par Stripe ; nous ne
-    voyons jamais vos données de carte. Vous pouvez demander l’accès à vos données ou leur suppression à {CONTACT_EMAIL}.
+    Vos coordonnées servent à traiter votre commande et à vous contacter pour son retrait ou sa livraison. Un paiement en ligne est traité par Stripe ;
+    nous ne voyons jamais vos données de carte. Vous pouvez demander l’accès à vos données ou leur suppression à {CONTACT_EMAIL}.
   </p>
 
   <h2 class="mz-eyebrow mz-eyebrow--heading">Litiges</h2>

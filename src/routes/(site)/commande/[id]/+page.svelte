@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { cart } from "$lib/cart.svelte";
+  import { PAY_ON_DELIVERY_METHODS } from "$lib/paymentMethods";
   import { formatEUR } from "$lib/format";
 
   let { data } = $props();
   let order = $derived(data.order);
 
-  /* Arrivé ici depuis Stripe : la commande est passée, le panier est vidé. */
+  /* Arrivé ici depuis Stripe ou le panier : la commande est passée, le panier est vidé. */
   onMount(() => {
     cart.clear();
   });
@@ -25,10 +26,17 @@
     {:else}
       <p class="mz-eyebrow">Commande {order.status === "paid" ? "confirmée" : "reçue"}</p>
       <h1 class="mz-display mz-h2">Merci, {order.first_name} !</h1>
-      <p>
-        Votre paiement de <strong>{formatEUR(order.total)}</strong> est {order.status === "paid" ? "confirmé" : "en cours de confirmation"}.
-        Vous recevez un reçu par email.
-      </p>
+      {#if order.status === "placed"}
+        <p>
+          Votre commande de <strong>{formatEUR(order.total)}</strong> est enregistrée. Vous la réglez à la réception,
+          {PAY_ON_DELIVERY_METHODS}.
+        </p>
+      {:else}
+        <p>
+          Votre paiement de <strong>{formatEUR(order.total)}</strong> est {order.status === "paid" ? "confirmé" : "en cours de confirmation"}.
+          Vous recevez un reçu par email.
+        </p>
+      {/if}
       <p>
         {#if order.fulfilment === "delivery"}
           Nous vous livrons à {order.zip_code} {order.city} et vous appelons pour convenir du moment.
