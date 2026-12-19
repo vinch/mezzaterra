@@ -6,7 +6,6 @@ import { cleanText as text, isValidEmail } from "$lib/contact";
 import { lotLabels, previewToken, webOrderAlert } from "$lib/server/shop";
 import { sendAlert } from "$lib/server/email";
 import { formatEUR } from "$lib/format";
-import { paidOnReceptionWhen } from "$lib/paymentMethods";
 import { verifyTurnstile } from "$lib/server/turnstile";
 import { isUuid } from "$lib/publicData";
 import { CART_MAX_PER_LOT } from "$lib/cart.svelte";
@@ -78,15 +77,14 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
 
   if (!client) {
     /* À payer à la réception : la vente existe déjà, il reste à prévenir pour convenir du moment. */
-    const when = paidOnReceptionWhen(order.fulfilment);
     const ctx = await webOrderAlert(db, created.id);
     const amount = formatEUR(created.total);
     await sendAlert({
-      subject: `[${ctx.title}] ${amount} à payer ${when} — ${ctx.customer}`,
+      subject: `[${ctx.title}] ${amount} à payer à la réception — ${ctx.customer}`,
       title: ctx.title,
       amount,
       customer: ctx.customer,
-      lines: [`Vente créée « En attente » : à payer ${when}, puis à marquer comme payée.`, ...ctx.details],
+      lines: ["Vente créée « En attente » : à payer à la réception, puis à marquer comme payée.", ...ctx.details],
       idempotencyKey: `web-order-${created.id}`,
     });
     return json({ url: `/commande/${created.id}` });

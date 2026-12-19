@@ -27,7 +27,7 @@
   <h2 class="mz-eyebrow mz-eyebrow--heading">Commande et paiement</h2>
   <p>
     Les prix sont ceux affichés au moment de la commande, en euros. Selon ce que propose le panier, la commande se paie en ligne
-    ({ONLINE_PAYMENT_METHODS}, via Stripe ; vous recevez un reçu par email) ou à la réception (retrait ou livraison),
+    ({ONLINE_PAYMENT_METHODS}, via Stripe ; vous recevez un reçu par email) ou à la réception,
     {PAY_ON_DELIVERY_METHODS}.
     Elle est ferme une fois validée.
   </p>

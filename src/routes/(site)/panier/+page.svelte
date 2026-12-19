@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { supabase } from "$lib/supabase";
   import { cart, CART_MAX_PER_LOT } from "$lib/cart.svelte";
-  import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS, paidOnReceptionWhen } from "$lib/paymentMethods";
+  import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "$lib/paymentMethods";
   import { contactHref } from "$lib/contact";
   import { fetchAvailability, type AvailabilityOf } from "$lib/publicData";
   import { lotLabelSelect, lotShortLabel, productStyle } from "$lib/products";
@@ -232,7 +232,7 @@
           {#if data.shop.onlinePayment}
             Paiement sécurisé par Stripe : {ONLINE_PAYMENT_METHODS}.
           {:else}
-            Paiement {paidOnReceptionWhen(fulfilment)}, {PAY_ON_DELIVERY_METHODS}.
+            Paiement à la réception, {PAY_ON_DELIVERY_METHODS}.
           {/if}
           Livraison et retrait en Belgique uniquement.
         </p>

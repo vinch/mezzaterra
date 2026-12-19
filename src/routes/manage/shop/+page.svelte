@@ -111,7 +111,7 @@
     error = success = "";
     try {
       await update({ online_payment: online });
-      success = online ? "Les commandes se paient en ligne (Stripe)." : "Les commandes se paient à la réception (retrait ou livraison).";
+      success = online ? "Les commandes se paient en ligne (Stripe)." : "Les commandes se paient à la réception.";
     } catch (e) {
       error = errorMessage(e);
     }
@@ -189,7 +189,7 @@
               Le client paie à la commande ({ONLINE_PAYMENT_METHODS}) ; la vente est créée « Payée ». Demande le compte
               Stripe configuré (clés et webhook).
             {:else}
-              Le client commande sans payer et règle à la réception (au retrait ou à la livraison), {PAY_ON_DELIVERY_METHODS}. La commande crée une vente « En attente », qui
+              Le client commande sans payer et règle à la réception, {PAY_ON_DELIVERY_METHODS}. La commande crée une vente « En attente », qui
               réserve son stock : marquez-la payée à l’encaissement, ou supprimez-la si le client se désiste.
             {/if}
           </p>
@@ -236,7 +236,7 @@
                 <tr>
                   <SortHeader column="date" label="Date" firstDir="desc" bind:sort={orderSort} />
                   <SortHeader column="customer" label="Client" bind:sort={orderSort} />
-                  <th scope="col">Retrait / livraison</th>
+                  <th scope="col">Retrait ou livraison</th>
                   <th scope="col">Paiement</th>
                   <SortHeader column="status" label="Statut" bind:sort={orderSort} />
                   <SortHeader column="total" label="Total" num bind:sort={orderSort} />

@@ -207,7 +207,7 @@ réservation (`expire_web_order`). Sans cette migration, la boutique est lue com
 site marche : elle s'applique avant ou après le code, après `20261213120000`.
 
 `20261219120000_web_shop_pay_on_delivery.sql` ajoute le choix du paiement (`shop_setting.online_payment`,
-Gestion → Boutique en ligne → Paiement) : en ligne (Stripe, flux ci-dessus) ou à la réception, au retrait ou à la livraison (espèces,
+Gestion → Boutique en ligne → Paiement) : en ligne (Stripe, flux ci-dessus) ou à la réception (espèces,
 Payconiq, virement), réglage de départ en attendant le compte Stripe. À la réception, `/api/order` n'a pas
 besoin de Stripe : `create_web_order` crée la commande « placed » et tout de suite sa vente « En attente »
 sans mode de paiement (`create_web_order_sale`, partagée avec `complete_web_order`), le serveur envoie
@@ -220,6 +220,10 @@ déployer le code, qui envoie ce mode et lit `online_payment`.
 `20261219150000_sale_payment_method.sql` ajoute `set_sale_payment_method` : le mode de paiement se
 change dans le détail d'une vente tant qu'elle n'est pas payée (« En attente » ou « Livrée »), une
 vente livrée n'étant plus modifiable par `save_sale`. À appliquer avant de déployer le code.
+
+`20261219160000_web_order_note_reception.sql` : la note des ventes de la boutique dit « À payer à la
+réception » (et non plus « à la remise », qui se confondait avec la réduction d'une ligne), notes
+déjà écrites comprises. Indépendante du code.
 
 ```sh
 supabase link --project-ref wmerreifcpttrhxwmkmn
