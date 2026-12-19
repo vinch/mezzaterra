@@ -13,7 +13,26 @@
    * connexion et le statut d'admin ; Supabase renvoie ensuite le navigateur vers le client.
    */
 
-  type Details = { client: { name: string; uri: string }; user: { email: string } };
+  type Details = { client: { name: string; uri: string }; redirect_uri: string; user: { email: string } };
+
+  /*
+   * Le nom du client est choisi librement à son enregistrement (enregistrement dynamique) : seul le
+   * domaine de retour dit qui recevra l'accès. Claude (web, mobile) revient sur claude.ai ou claude.com,
+   * Claude Code sur localhost.
+   */
+  const TRUSTED_HOSTS = ["claude.ai", "claude.com", "localhost", "127.0.0.1"];
+
+  function redirectHost(uri: string): string {
+    try {
+      return new URL(uri).hostname;
+    } catch {
+      return uri;
+    }
+  }
+
+  function isTrusted(host: string): boolean {
+    return TRUSTED_HOSTS.some((t) => host === t || host.endsWith(`.${t}`));
+  }
 
   const authorizationId = $page.url.searchParams.get("authorization_id") ?? "";
   let details = $state<Details | null>(null);
@@ -59,14 +78,21 @@
   {:else if !details}
     <Spinner />
   {:else}
+    {@const host = redirectHost(details.redirect_uri)}
     <Card title={details.client.name}>
       <p>
         <strong>{details.client.name}</strong> demande à accéder à la gestion de Mezzaterra avec le compte
-        <strong>{details.user.email}</strong>.
+        <strong>{details.user.email}</strong>. L’accès sera envoyé à <strong>{host}</strong>.
       </p>
+      {#if !isTrusted(host)}
+        <p class="warning-message">
+          {host} n’est pas un domaine de Claude. N’autorisez que si vous avez lancé vous-même cette connexion
+          depuis une application que vous connaissez.
+        </p>
+      {/if}
       <p class="t-muted">
-        Elle pourra consulter les produits, le stock et les clients, enregistrer des mouvements de stock, créer des
-        clients et des ventes, avec les mêmes droits que vous.
+        Elle aura les mêmes droits que vous dans la gestion : consulter et modifier les produits, le stock, les
+        clients et les ventes.
       </p>
       <div class="actions">
         <Button onclick={() => decide(false)} disabled={busy}>Refuser</Button>
