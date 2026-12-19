@@ -69,9 +69,11 @@ export function lastNameLike(c: { last_name: string }): string {
 
 /**
  * Numéro de téléphone comparable : chiffres seuls, indicatif belge ramené au 0
- * (« +32 470 12.34.56 », « 0470/12 34 56 » → « 0470123456 »).
+ * (« +32 470 12.34.56 », « +32 (0)470… », « 0032 470… », « 0470/12 34 56 » → « 0470123456 »).
+ * Un 32 en tête n'est l'indicatif que derrière + ou 00 : « 329 123 4567 » (mobile italien) reste tel quel.
  */
 export function phoneKey(phone: string | null | undefined): string {
-  const digits = (phone ?? "").replace(/\D/g, "").replace(/^00/, "");
-  return digits.startsWith("32") && digits.length >= 10 ? `0${digits.slice(2)}` : digits;
+  const raw = (phone ?? "").trim();
+  const digits = raw.replace(/\D/g, "").replace(/^00/, "");
+  return /^(\+|00)32/.test(raw.replace(/[\s.()/-]/g, "")) ? `0${digits.slice(2).replace(/^0/, "")}` : digits;
 }
