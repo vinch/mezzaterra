@@ -91,7 +91,9 @@
       {/if}
       <p class="t-muted">
         Elle aura les mêmes droits que vous dans la gestion : consulter et modifier les produits, le stock, les
-        clients et les ventes.
+        clients et les ventes. <strong>N’autorisez que si vous venez de lancer vous-même cette connexion</strong>
+        (« Se connecter » dans Claude ou ChatGPT) : un lien reçu par email ou message peut venir du connecteur
+        de quelqu’un d’autre.
       </p>
       <div class="actions">
         <Button onclick={() => decide(false)} disabled={busy}>Refuser</Button>
