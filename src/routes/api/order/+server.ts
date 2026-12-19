@@ -60,7 +60,8 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
   }
   if (body.age_ok !== true) error(400, "La vente d’alcool est réservée aux personnes de 16 ans ou plus.");
   if (body.terms_ok !== true) error(400, "Merci d’accepter les conditions de vente.");
-  /* Anti-robot : chaque commande réserve du stock 40 min, un script pourrait tout bloquer. */
+  /* Anti-robot : chaque commande réserve du stock (40 min en ligne, jusqu'à suppression de la vente à
+     la remise), un script pourrait tout bloquer. */
   if (!(await verifyTurnstile(text(body.turnstileToken, 4096), getClientAddress))) {
     error(403, "La vérification anti-robot a échoué. Merci de réessayer.");
   }

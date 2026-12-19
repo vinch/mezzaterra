@@ -223,7 +223,9 @@ $$;
 REVOKE ALL ON FUNCTION public.create_web_order(jsonb, jsonb, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_web_order(jsonb, jsonb, uuid) TO service_role;
 
--- ——— Commande payée (webhook Stripe) : inchangée, la vente vient de create_web_order_sale ———
+-- ——— Commande payée (webhook Stripe) : la vente vient de create_web_order_sale, et le stock court tient
+-- compte des réservations (une vente à payer à la remise a pu prendre les bouteilles d'une commande
+-- expirée dont le paiement arrive quand même) ———
 CREATE OR REPLACE FUNCTION public.complete_web_order(p_order_id uuid, p_amount_cents integer, p_reference text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -249,16 +251,21 @@ BEGIN
 
   -- Pas encore de vente (« expired » : session expirée mais paiement arrivé quand même).
   IF o.status IN ('open', 'expired') THEN
+    -- Comme create_web_order : les réservations ne bougent pas pendant le contrôle du stock.
+    PERFORM pg_advisory_xact_lock(hashtext('web_order'));
     v_sale := create_web_order_sale(o.id, 'stripe');
     UPDATE web_order SET status = 'paid' WHERE id = o.id;
 
+    -- Stock court : le stock ne couvre plus les réservations, dont celle de cette commande (sa vente
+    -- « En attente », tout juste créée). Une commande expirée a pu laisser ses bouteilles à une autre.
     v_outcome := CASE
       WHEN round(o.total * 100) <> p_amount_cents THEN 'amount_mismatch'
       WHEN EXISTS (
         SELECT 1
         FROM jsonb_array_elements(o.items) AS i
         LEFT JOIN inventory inv ON inv.lot_id = (i ->> 'lot_id')::uuid
-        WHERE coalesce(inv.quantity_on_hand, 0) < (i ->> 'quantity')::int
+        LEFT JOIN web_order_reserved() r ON r.lot_id = (i ->> 'lot_id')::uuid
+        WHERE coalesce(inv.quantity_on_hand, 0) < coalesce(r.quantity, 0)
       ) THEN 'stock_short'
       ELSE 'paid'
     END;
