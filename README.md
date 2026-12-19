@@ -223,7 +223,7 @@ vente livrée n'étant plus modifiable par `save_sale`. À appliquer avant de d�
 
 `20261219160000_web_order_note_reception.sql` : la note des ventes de la boutique dit « À payer à la
 réception » (et non plus « à la remise », qui se confondait avec la réduction d'une ligne), notes
-déjà écrites comprises. Indépendante du code.
+déjà écrites comprises, sauf sur les ventes facturées. Indépendante du code.
 
 ```sh
 supabase link --project-ref wmerreifcpttrhxwmkmn

@@ -50,8 +50,10 @@ $$;
 REVOKE ALL ON FUNCTION public.create_web_order_sale(uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_web_order_sale(uuid, text) TO service_role;
 
--- Notes des ventes déjà créées par la boutique.
+-- Notes des ventes déjà créées par la boutique, sauf celles déjà facturées : la facture imprime la
+-- note, elle ne change pas une fois émise.
 UPDATE public.sale
 SET note = replace(note, 'À payer à la remise', 'À payer à la réception')
 WHERE note LIKE '%À payer à la remise%'
+  AND invoice_number IS NULL
   AND id IN (SELECT sale_id FROM public.web_order WHERE sale_id IS NOT NULL);
