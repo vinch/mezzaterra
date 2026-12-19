@@ -5,15 +5,16 @@
   import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "$lib/paymentMethods";
   import { contactHref } from "$lib/contact";
   import { fetchAvailability, type AvailabilityOf } from "$lib/publicData";
-  import { LOT_LABEL_SELECT, lotLabel } from "$lib/products";
+  import { lotLabelSelect, lotShortLabel, productStyle } from "$lib/products";
   import { lotHref } from "$lib/productKinds";
   import { formatEUR } from "$lib/format";
+  import ProductBottle from "$lib/components/site/ProductBottle.svelte";
   import QtyStepper from "$lib/components/site/QtyStepper.svelte";
   import TurnstileWidget, { TURNSTILE_ON } from "$lib/components/site/TurnstileWidget.svelte";
 
   /**
    * Panier de la boutique en ligne : lignes (lues ici, prix du moment), retrait ou livraison,
-   * coordonnées, puis /api/order : paiement Stripe, ou commande à payer à la remise selon le réglage
+   * coordonnées, puis /api/order : paiement Stripe, ou commande à payer à la réception selon le réglage
    * de la boutique. La commande revérifie prix et stock.
    */
   let { data } = $props();
@@ -44,7 +45,9 @@
   let subtotal = $derived(lines.reduce((n, l) => n + l.lot.price * l.quantity, 0));
   /* Même règle que create_web_order : offerte dès le seuil (montant des bouteilles). */
   let freeDelivery = $derived(data.shop.freeDeliveryFrom != null && subtotal >= data.shop.freeDeliveryFrom);
-  let fee = $derived(fulfilment === "delivery" && !freeDelivery ? data.shop.deliveryFee : 0);
+  /* Livraison facturée (frais non nuls, seuil non atteint) : son prix et « offerte dès » s'affichent. */
+  let deliveryCharged = $derived(data.shop.deliveryFee > 0 && !freeDelivery);
+  let fee = $derived(fulfilment === "delivery" && deliveryCharged ? data.shop.deliveryFee : 0);
   let zipOutOfZone = $derived(fulfilment === "delivery" && form.zip_code.trim().length >= 4 && !data.shop.deliveryPostcodes.includes(form.zip_code.trim()));
 
   onMount(async () => {
@@ -53,7 +56,7 @@
     const ids = Object.keys(cart.items);
     const [lotRes, avail] = await Promise.all([
       ids.length
-        ? supabase.from("lot").select(`id, price, ${LOT_LABEL_SELECT}`).in("id", ids).is("discontinued_at", null).gt("price", 0)
+        ? supabase.from("lot").select(`id, price, image_url, ${lotLabelSelect("product_type ( name, category, kind )")}`).in("id", ids).is("discontinued_at", null).gt("price", 0)
         : Promise.resolve({ data: [] }),
       fetchAvailability(ids),
     ]);
@@ -129,12 +132,18 @@
         {#each lines as line (line.id)}
           {@const stock = availability?.(line.id)}
           <div class="line">
+            <a class="thumb" href={lotHref(line.lot)} tabindex="-1" aria-hidden="true">
+              <ProductBottle src={line.lot.image_url} style={productStyle(line.lot.product?.product_type)} height="4.75rem" />
+            </a>
             <div class="line-text">
-              <a class="mz-link" href={lotHref(line.lot)}>{lotLabel(line.lot)}</a>
-              <span class="mz-muted">{formatEUR(line.lot.price)} la bouteille</span>
+              {#if line.lot.product?.producer?.name}<span class="mz-eyebrow">{line.lot.product.producer.name}</span>{/if}
+              <a class="name" href={lotHref(line.lot)}>{lotShortLabel(line.lot)}</a>
+              <span class="mz-muted unit">{formatEUR(line.lot.price)} la bouteille</span>
               {#if stock && !stock.in_stock}<span class="warn">Épuisé : retirez-le du panier</span>{/if}
             </div>
-            <QtyStepper value={line.quantity} onchange={(q) => cart.set(line.id, q)} size="sm" tone="paper" max={CART_MAX_PER_LOT} />
+            <div class="qty">
+              <QtyStepper value={line.quantity} onchange={(q) => cart.set(line.id, q)} size="sm" tone="paper" max={CART_MAX_PER_LOT} />
+            </div>
             <span class="num">{formatEUR(line.lot.price * line.quantity)}</span>
           </div>
         {/each}
@@ -154,16 +163,29 @@
       </section>
 
       <form class="mz-card checkout" onsubmit={submit}>
-        <fieldset>
-          <legend class="mz-eyebrow mz-eyebrow--heading">Remise</legend>
+        <fieldset class="choices">
+          <legend class="mz-eyebrow mz-eyebrow--heading">Retrait ou livraison</legend>
           <label class="choice">
             <input type="radio" name="fulfilment" value="pickup" bind:group={fulfilment} />
-            <span><strong>Retrait</strong>{data.shop.pickupAddress ? ` — ${data.shop.pickupAddress}` : ""}<br /><span class="mz-muted">Gratuit, nous vous contactons pour convenir d’un moment.</span></span>
+            <span class="choice-text">
+              <span class="choice-head"><strong>Retrait</strong><span>Gratuit</span></span>
+              {#if data.shop.pickupAddress}<span>{data.shop.pickupAddress}</span>{/if}
+              <span class="mz-muted">Nous vous contactons pour convenir d’un moment.</span>
+            </span>
           </label>
           {#if canDeliver}
             <label class="choice">
               <input type="radio" name="fulfilment" value="delivery" bind:group={fulfilment} />
-              <span><strong>Livraison à domicile</strong> — {data.shop.deliveryFee > 0 && !freeDelivery ? formatEUR(data.shop.deliveryFee) : "offerte"}<br /><span class="mz-muted">Par nos soins, aux codes postaux {data.shop.deliveryPostcodes.join(", ")}.{#if data.shop.deliveryFee > 0 && data.shop.freeDeliveryFrom != null && !freeDelivery} Offerte dès {formatEUR(data.shop.freeDeliveryFrom)} d’achat.{/if}</span></span>
+              <span class="choice-text">
+                <span class="choice-head">
+                  <strong>Livraison à domicile</strong>
+                  <span>{deliveryCharged ? formatEUR(data.shop.deliveryFee) : "Offerte"}</span>
+                </span>
+                <span class="mz-muted">
+                  Par nos soins, aux codes postaux {data.shop.deliveryPostcodes.join(", ")}.{#if deliveryCharged && data.shop.freeDeliveryFrom != null}
+                    Offerte dès {formatEUR(data.shop.freeDeliveryFrom)} d’achat.{/if}
+                </span>
+              </span>
             </label>
           {/if}
         </fieldset>
@@ -210,7 +232,7 @@
           {#if data.shop.onlinePayment}
             Paiement sécurisé par Stripe : {ONLINE_PAYMENT_METHODS}.
           {:else}
-            Paiement à la remise, {PAY_ON_DELIVERY_METHODS}.
+            Paiement à la réception, {PAY_ON_DELIVERY_METHODS}.
           {/if}
           Livraison et retrait en Belgique uniquement.
         </p>
@@ -239,18 +261,47 @@
 
   .line {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 5.5rem;
+    grid-template-columns: 3rem minmax(0, 1fr) auto 5.5rem;
     gap: 1rem;
     align-items: center;
-    padding: 0.8rem 0;
+    padding: 1rem 0;
     border-bottom: 1px solid var(--mz-line-soft);
+  }
+
+  .line:first-child {
+    padding-top: 0;
+  }
+
+  .thumb {
+    display: flex;
+    justify-content: center;
   }
 
   .line-text {
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
+    align-items: flex-start;
+    gap: 0.1rem;
     min-width: 0;
+  }
+
+  /* Comme le titre des cartes produit (pas .mz-display, réglé pour les grands titres). */
+  .name {
+    font-family: var(--mz-font-display);
+    font-weight: 500;
+    color: var(--mz-teal);
+    font-size: 1.2rem;
+    line-height: 1.2;
+    text-decoration: none;
+  }
+
+  .name:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .unit {
+    font-size: 0.9rem;
   }
 
   .num {
@@ -310,13 +361,49 @@
     grid-column: 1 / -1;
   }
 
+  .choices {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
   .choice {
     display: flex;
-    gap: 0.6rem;
+    gap: 0.7rem;
     align-items: flex-start;
-    padding: 0.7rem 0;
-    line-height: 1.5;
+    padding: 0.85rem 1rem;
+    line-height: 1.45;
+    border: 1px solid var(--mz-line);
+    border-radius: var(--mz-radius-sm);
     cursor: pointer;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .choice:hover {
+    border-color: var(--mz-teal-soft);
+  }
+
+  .choice:has(input:checked) {
+    border-color: var(--mz-teal);
+    background: var(--mz-teal-wash);
+  }
+
+  .choice input {
+    margin-top: 0.3rem;
+  }
+
+  .choice-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .choice-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
   }
 
   .check {
@@ -343,11 +430,20 @@
     }
 
     .line {
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: 3rem minmax(0, 1fr) auto;
+      row-gap: 0.6rem;
     }
 
-    .line .num {
-      grid-column: 2;
+    .thumb {
+      grid-row: span 2;
+    }
+
+    .line-text {
+      grid-column: 2 / -1;
+    }
+
+    .qty {
+      justify-self: start;
     }
   }
 </style>

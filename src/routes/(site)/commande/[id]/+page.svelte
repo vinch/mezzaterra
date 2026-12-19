@@ -28,7 +28,7 @@
       <h1 class="mz-display mz-h2">Merci, {order.first_name} !</h1>
       {#if order.status === "placed"}
         <p>
-          Votre commande de <strong>{formatEUR(order.total)}</strong> est enregistrée. Vous la réglez à la remise,
+          Votre commande de <strong>{formatEUR(order.total)}</strong> est enregistrée. Vous la réglez à la réception,
           {PAY_ON_DELIVERY_METHODS}.
         </p>
       {:else}

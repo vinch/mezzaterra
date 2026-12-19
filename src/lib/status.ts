@@ -30,7 +30,7 @@ export const KIND_META: Record<StatusKind, Record<string, StatusMeta>> = {
     cancelled: { label: "Annulé", tone: "cancelled", icon: IconX },
   },
   /* Commande de la boutique en ligne : « open » dont la session Stripe a expiré s'affiche « expired ».
-     Une commande devenue vente affiche le statut de la vente ; « cancelled » : à payer à la remise
+     Une commande devenue vente affiche le statut de la vente ; « cancelled » : à payer à la réception
      (« placed »), sa vente a été supprimée. */
   web_order: {
     open: { label: "Paiement en cours", tone: "pending", icon: IconClock },

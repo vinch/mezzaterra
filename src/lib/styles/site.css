@@ -239,6 +239,12 @@
 }
 
 /* ——— Formulaires ——— */
+/* Cases et boutons radio natifs aux couleurs du site, pas au bleu du navigateur. */
+input[type="radio"],
+input[type="checkbox"] {
+  accent-color: var(--mz-teal);
+}
+
 .mz-field {
   display: flex;
   flex-direction: column;
