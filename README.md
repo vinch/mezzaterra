@@ -206,6 +206,17 @@ numérotée), alerte email. Stock devenu insuffisant ou montant différent : la 
 réservation (`expire_web_order`). Sans cette migration, la boutique est lue comme fermée et le reste du
 site marche : elle s'applique avant ou après le code, après `20261213120000`.
 
+`20261219120000_web_shop_pay_on_delivery.sql` ajoute le choix du paiement (`shop_setting.online_payment`,
+Gestion → Boutique en ligne → Paiement) : en ligne (Stripe, flux ci-dessus) ou à la remise (espèces,
+Payconiq, virement), réglage de départ en attendant le compte Stripe. À la remise, `/api/order` n'a pas
+besoin de Stripe : `create_web_order` crée la commande « placed » et tout de suite sa vente « En attente »
+sans mode de paiement (`create_web_order_sale`, partagée avec `complete_web_order`), le serveur envoie
+l'alerte email et le client arrive sur `/commande/<id>`. La vente réserve son stock
+(`web_order_reserved`) tant qu'elle est en attente ; on la marque payée à l'encaissement, ou on la
+supprime si le client se désiste (la commande passe « Annulée »). Le panier envoie le mode qu'il
+affiche : changé entre-temps, la commande est refusée (« rechargez la page »). À appliquer avant de
+déployer le code, qui envoie ce mode et lit `online_payment`.
+
 ```sh
 supabase link --project-ref wmerreifcpttrhxwmkmn
 supabase db push
@@ -223,7 +234,7 @@ pnpm update-types
 | `/huiles`, `/huiles/[id]` | Idem pour les huiles d'olive ; lien « Nos huiles » dès qu'une huile existe |
 | `/domaines/[id]` | Page d'un domaine : présentation, carte, cépages, tous ses vins |
 | `/paiement/[jeton]` | Paiement en ligne d'une vente (Stripe), lien envoyé depuis Ventes, non indexée |
-| `/panier`, `/commande/[id]` | Boutique en ligne (si ouverte) : panier, coordonnées, retrait ou livraison, paiement Stripe ; confirmation |
+| `/panier`, `/commande/[id]` | Boutique en ligne (si ouverte) : panier, coordonnées, retrait ou livraison, paiement Stripe ou à la remise ; confirmation |
 | `/conditions-de-vente` | Conditions générales de vente de la boutique |
 | `/apercu-boutique?t=…` | Ouvre la boutique fermée pour ce navigateur (lien donné dans Gestion → Boutique en ligne) ; `?fin` la referme |
 | `/contact` | Formulaire de contact → Demandes dans la gestion, et email à gianni@mezzaterra.be (Resend), raison préremplie via `?raison=prive\|commande\|degustation\|pro\|autre` (+ `&sujet=…`), CAPTCHA Turnstile |
@@ -237,6 +248,6 @@ pnpm update-types
 | `/manage/insights` | Marges, rotation du stock, rentabilité des dégustations |
 | `/manage/customers/[id]` | Fiche client : historique, goûts, suggestions |
 | `/manage/campaigns` | Invitations et rappels par email (Resend, ou copier / messagerie) |
-| `/manage/shop` | Boutique en ligne : interrupteur d'ouverture, lien d'aperçu, retrait et livraison, dernières commandes |
+| `/manage/shop` | Boutique en ligne : interrupteur d'ouverture, lien d'aperçu, paiement (en ligne ou à la remise), retrait et livraison, dernières commandes |
 
 ⌘K / Ctrl+K ouvre la recherche globale dans la gestion.

@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { supabase } from "$lib/supabase";
   import { cart, CART_MAX_PER_LOT } from "$lib/cart.svelte";
+  import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "$lib/paymentMethods";
   import { contactHref } from "$lib/contact";
   import { fetchAvailability, type AvailabilityOf } from "$lib/publicData";
   import { LOT_LABEL_SELECT, lotLabel } from "$lib/products";
@@ -12,7 +13,8 @@
 
   /**
    * Panier de la boutique en ligne : lignes (lues ici, prix du moment), retrait ou livraison,
-   * coordonnées, puis paiement Stripe via /api/order. La commande revérifie prix et stock.
+   * coordonnées, puis /api/order : paiement Stripe, ou commande à payer à la remise selon le réglage
+   * de la boutique. La commande revérifie prix et stock.
    */
   let { data } = $props();
 
@@ -75,6 +77,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           items: lines.map((l) => ({ lot_id: l.id, quantity: l.quantity })),
+          payment: data.shop.onlinePayment ? "online" : "on_delivery",
           fulfilment,
           ...form,
           age_ok: ageOk,
@@ -84,7 +87,7 @@
       });
       const body = await res.json().catch(() => null);
       if (!res.ok || !body?.url) throw new Error(body?.message || "La commande n’a pas pu être créée. Merci de réessayer.");
-      /* Vers la page de paiement Stripe ; « submitting » reste vrai jusqu'au départ. */
+      /* Vers la page de paiement Stripe, ou la confirmation ; « submitting » reste vrai jusqu'au départ. */
       window.location.href = body.url;
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
@@ -190,9 +193,20 @@
         />
 
         <button class="mz-btn mz-btn--block" type="submit" disabled={submitting || !lines.length || unavailable.length > 0 || zipOutOfZone}>
-          {submitting ? "Ouverture du paiement…" : `Payer ${formatEUR(subtotal + fee)}`}
+          {#if submitting}
+            {data.shop.onlinePayment ? "Ouverture du paiement…" : "Envoi de la commande…"}
+          {:else}
+            {data.shop.onlinePayment ? "Payer" : "Commander"} {formatEUR(subtotal + fee)}
+          {/if}
         </button>
-        <p class="mz-muted small">Paiement sécurisé par Stripe : Bancontact, carte, Apple Pay ou Google Pay. Livraison et retrait en Belgique uniquement.</p>
+        <p class="mz-muted small">
+          {#if data.shop.onlinePayment}
+            Paiement sécurisé par Stripe : {ONLINE_PAYMENT_METHODS}.
+          {:else}
+            Paiement à la remise, {PAY_ON_DELIVERY_METHODS}.
+          {/if}
+          Livraison et retrait en Belgique uniquement.
+        </p>
         {#if error}<p class="mz-feedback mz-feedback--error" role="alert">{error}</p>{/if}
       </form>
     </div>

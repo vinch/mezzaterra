@@ -3,34 +3,43 @@ import type { RequestHandler } from "./$types";
 import { CHECKOUT_BASE, stripe, stripeUsable } from "$lib/server/stripe";
 import { supabaseAdmin } from "$lib/server/supabaseAdmin";
 import { cleanText as text, isValidEmail } from "$lib/contact";
-import { lotLabels, previewToken } from "$lib/server/shop";
+import { lotLabels, previewToken, webOrderAlert } from "$lib/server/shop";
+import { sendAlert } from "$lib/server/email";
+import { formatEUR } from "$lib/format";
 import { verifyTurnstile } from "$lib/server/turnstile";
 import { isUuid } from "$lib/publicData";
 import { CART_MAX_PER_LOT } from "$lib/cart.svelte";
 
 /**
- * Panier → commande en ligne (create_web_order : prix et stock de la base, réservation) → session
- * Stripe Checkout, dont l'URL est renvoyée. Le webhook transforme ensuite la commande payée en vente.
- * Flux complet : README, migration 20261214120000.
+ * Panier → commande en ligne (create_web_order : prix et stock de la base, réservation), puis selon le
+ * réglage de la boutique :
+ *  - paiement en ligne : session Stripe Checkout, dont l'URL est renvoyée ; le webhook transforme
+ *    ensuite la commande payée en vente ;
+ *  - paiement à la remise : create_web_order en a déjà fait une vente « En attente » ; alerte email et
+ *    URL de la page de confirmation.
+ * Flux complet : README, migrations 20261214120000 et 20261219120000.
  */
 
 /** Session Stripe : 31 min (minimum 30) ; la réservation en base dure un peu plus (40 min). */
 const SESSION_TTL_S = 31 * 60;
 
 export const POST: RequestHandler = async ({ request, cookies, url, getClientAddress }) => {
-  const client = stripe();
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body) error(400, "Requête invalide");
+  /* Mode vu par le visiteur dans le panier ; create_web_order le refuse s'il ne correspond plus au réglage. */
+  const online = body.payment !== "on_delivery";
+  const client = online ? stripe() : null;
   const db = supabaseAdmin();
   /* Boutique ouverte (ou aperçu) : vérifié par create_web_order, comme le stock et la zone. */
   /* Clé de test sur la base de production (preview) : la commande réserverait du vrai stock, que le
      webhook (événements de test ignorés) ne libérerait jamais. */
-  if (!client || !db || !stripeUsable()) error(503, "La commande en ligne n’est pas disponible pour le moment.");
+  if (!db || (online && (!client || !stripeUsable()))) error(503, "La commande en ligne n’est pas disponible pour le moment.");
 
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!body) error(400, "Requête invalide");
   const items = (Array.isArray(body.items) ? body.items : [])
     .map((i: any) => ({ lot_id: String(i?.lot_id ?? ""), quantity: Number(i?.quantity) }))
     .filter((i) => isUuid(i.lot_id) && Number.isInteger(i.quantity) && i.quantity >= 1 && i.quantity <= CART_MAX_PER_LOT);
   const order = {
+    payment: online ? "online" : "on_delivery",
     fulfilment: body.fulfilment === "delivery" ? "delivery" : "pickup",
     first_name: text(body.first_name, 80),
     last_name: text(body.last_name, 80),
@@ -63,7 +72,22 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
     if (!known) console.error("Commande en ligne non créée :", e.message);
     error(known ? 409 : 503, known ? e.message : "La commande n’a pas pu être créée. Merci de réessayer.");
   }
-  const created = data as { id: string; delivery_fee: number; items: { lot_id: string; quantity: number; price: number }[] };
+  const created = data as { id: string; total: number; delivery_fee: number; items: { lot_id: string; quantity: number; price: number }[] };
+
+  if (!client) {
+    /* À payer à la remise : la vente existe déjà, il reste à prévenir pour convenir de la remise. */
+    const ctx = await webOrderAlert(db, created.id);
+    const amount = formatEUR(created.total);
+    await sendAlert({
+      subject: `[${ctx.title}] ${amount} à payer à la remise — ${ctx.customer}`,
+      title: ctx.title,
+      amount,
+      customer: ctx.customer,
+      lines: ["Vente créée « En attente » : à payer à la remise, puis à marquer comme payée.", ...ctx.details],
+      idempotencyKey: `web-order-${created.id}`,
+    });
+    return json({ url: `/commande/${created.id}` });
+  }
 
   const labels = await lotLabels(db, created.items.map((i) => i.lot_id));
   const line = (name: string, eur: number, quantity: number) => ({
