@@ -217,6 +217,10 @@ supprime si le client se désiste (la commande passe « Annulée »). Le panier 
 affiche : changé entre-temps, la commande est refusée (« rechargez la page »). À appliquer avant de
 déployer le code, qui envoie ce mode et lit `online_payment`.
 
+`20261219150000_sale_payment_method.sql` ajoute `set_sale_payment_method` : le mode de paiement se
+change dans le détail d'une vente tant qu'elle n'est pas payée (« En attente » ou « Livrée »), une
+vente livrée n'étant plus modifiable par `save_sale`. À appliquer avant de déployer le code.
+
 ```sh
 supabase link --project-ref wmerreifcpttrhxwmkmn
 supabase db push
