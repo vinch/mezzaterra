@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "$lib/database.types";
 import { fetchStockMap } from "$lib/manageData";
-import { isDiscontinued, lotLabel, LOT_LABEL_SELECT } from "$lib/products";
+import { appellationText, isDiscontinued, lotLabel, lotLabelSelect, productTypeLabel } from "$lib/products";
+import { kindInfo } from "$lib/productKinds";
 import { itemsSubtotal, PAYMENT_METHOD_OPTIONS, paymentMethodLabel, quantitiesByLot } from "$lib/sales";
 import { escapeLike, fetchAllRows, NEW_ROW } from "$lib/supabase";
 import { customerDisplayLabel, lastNameLike, namesakes } from "$lib/customerDisplay";
@@ -40,10 +41,28 @@ type LotRow = {
     name: string | null;
     producer: { name: string } | null;
     appellation: { name: string; label: { name: string } | null } | null;
+    product_type: { name: string; kind: string } | null;
   } | null;
 };
 
-const LOT_SELECT = `id, price, discontinued_at, ${LOT_LABEL_SELECT}`;
+const LOT_SELECT = `id, price, discontinued_at, ${lotLabelSelect("product_type ( name, kind )")}`;
+
+/** Ce que find_products compare à la recherche : libellé, appellation (masquée par un nom de cuvée), robe et type. */
+function lotSearchText(lot: LotRow): string {
+  return [lotLabel(lot), appellationText(lot.product?.appellation), productTypeLabel(lot.product?.product_type), kindInfo(lot.product).label].join(" ");
+}
+
+/** Au plus `max` résultats : « 15 lots sur 27 » quand la liste est coupée, pour que Claude fasse préciser. */
+function shown<T>(found: T[], max: number, noun: string): { items: T[]; heading: string } {
+  const items = found.slice(0, max);
+  return {
+    items,
+    heading:
+      found.length > max
+        ? `${max} ${noun} sur ${found.length} (liste coupée : fais préciser l'année, le producteur ou le nom)`
+        : `${found.length} ${noun}`,
+  };
+}
 
 function text(body: string): CallToolResult {
   return { content: [{ type: "text", text: body }] };
@@ -145,8 +164,11 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
     safe(async ({ query, include_unavailable }) => {
       const [lots, stock] = await Promise.all([fetchLots(db), fetchStockMap(undefined, db)]);
       const candidates = include_unavailable ? lots : lots.filter((l) => !isDiscontinued(l));
-      const found = fuzzySearch(candidates, query, (l) => lotLabel(l)).slice(0, 15);
-      if (found.length) return text(`${found.length} lot(s) pour « ${query} » :\n${lotList(found, stock)}`);
+      const found = fuzzySearch(candidates, query, lotSearchText);
+      if (found.length) {
+        const { items, heading } = shown(found, 15, "lot(s)");
+        return text(`${heading} pour « ${query} » :\n${lotList(items, stock)}`);
+      }
       const inStock = candidates.filter((l) => (stock.get(l.id) ?? 0) > 0);
       return text(`Aucun lot ne ressemble à « ${query} ». Lots en stock :\n${lotList(inStock, stock) || "(aucun)"}`);
     }),
@@ -226,10 +248,11 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       const customers = await fetchAllRows<CustomerRow>((from, to) => db.from("customer").select(CUSTOMER_SELECT).order("id").range(from, to));
       const found = fuzzySearch(customers, query, (c) =>
         [c.first_name, c.last_name, c.company_name, c.email, c.phone_number?.replace(/\s/g, ""), c.city].filter(Boolean).join(" "),
-      ).slice(0, 10);
+      );
+      const { items, heading } = shown(found, 10, "client(s)");
       return text(
         found.length
-          ? `${found.length} client(s) pour « ${query} » :\n${customerList(found)}`
+          ? `${heading} pour « ${query} » :\n${customerList(items)}`
           : `Aucun client ne ressemble à « ${query} ». Pour le créer : create_customer.`,
       );
     }),
