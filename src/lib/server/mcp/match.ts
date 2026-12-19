@@ -40,44 +40,52 @@ function isNumber(word: string): boolean {
 }
 
 /** Mot de la recherche, avec son squelette sonore calculé une fois. */
-type Term = { word: string; skeleton: string };
+type Term = { word: string; skeleton: string; number: boolean };
 
 /** 2 = mot identique ou début de mot, 1 = proche (faute de dictée), 0 = sans rapport. */
-function wordScore({ word: query, skeleton }: Term, word: string): number {
+function wordScore({ word: query, skeleton, number }: Term, word: string): number {
   if (word === query || (query.length >= 3 && word.startsWith(query))) return 2;
-  /* Un nombre (année, contenant) est exact : 2023 n'est pas 2022. */
-  if (isNumber(query)) return 0;
+  if (number) {
+    /* Un nombre (année, contenant) est exact : 2023 n'est pas 2022 ; « 22 » dicté vaut 2022. */
+    return query.length === 2 && word.length === 4 && isNumber(word) && word.endsWith(query) ? 2 : 0;
+  }
   const tolerance = query.length >= 8 ? 2 : query.length >= 4 ? 1 : 0;
   if (tolerance && editDistance(query, word, tolerance) <= tolerance) return 1;
   return skeleton.length >= 3 && skeleton === consonants(word) ? 1 : 0;
 }
 
 /**
- * Éléments qui ressemblent à la recherche, les plus proches d'abord. Un mot absent du libellé
- * (« rouge » pour un vin dont le type n'y figure pas) n'écarte pas tout : on garde les éléments qui
- * reconnaissent le plus de mots. Les mots de moins de trois lettres (« de », « le ») sont ignorés,
- * sauf les nombres (« 22 »).
+ * Éléments qui ressemblent à la recherche, les plus proches d'abord.
+ * - Les noms comptent avant les nombres : « chirasolo 2022 » sans Cerasuolo 2022 renvoie les autres
+ *   Cerasuolo, pas tous les lots de 2022. Parmi eux, ceux qui ont aussi le nombre passent seuls.
+ * - Un mot absent du libellé (« rouge » pour un vin dont le type n'y figure pas) n'écarte pas tout :
+ *   on garde les éléments qui reconnaissent le plus de mots.
+ * - Les mots de moins de trois lettres (« de », « le ») sont ignorés, sauf les nombres (« 22 ») et
+ *   sauf s'ils sont seuls (un nom court comme « Li »).
  */
 export function fuzzySearch<T>(items: T[], query: string, text: (item: T) => string): T[] {
-  const terms: Term[] = words(query)
-    .filter((w) => w.length >= 3 || isNumber(w))
-    .map((word) => ({ word, skeleton: consonants(word) }));
+  const all = words(query);
+  const kept = all.filter((w) => w.length >= 3 || isNumber(w));
+  const terms: Term[] = (kept.length ? kept : all).map((word) => ({ word, skeleton: consonants(word), number: isNumber(word) }));
   if (!terms.length) return [];
   const scored = items.map((item) => {
     const itemWords = words(text(item));
-    let matched = 0;
+    let names = 0;
+    let numbers = 0;
     let score = 0;
     for (const term of terms) {
       const best = Math.max(0, ...itemWords.map((w) => wordScore(term, w)));
-      if (best) matched++;
+      if (best) term.number ? numbers++ : names++;
       score += best;
     }
-    return { item, matched, score };
+    return { item, names, numbers, score };
   });
-  const most = Math.max(0, ...scored.map((s) => s.matched));
-  if (!most) return [];
-  return scored
-    .filter((s) => s.matched === most)
+  const mostNames = Math.max(0, ...scored.map((s) => s.names));
+  const byName = scored.filter((s) => s.names === mostNames);
+  const mostNumbers = Math.max(0, ...byName.map((s) => s.numbers));
+  if (!mostNames && !mostNumbers) return [];
+  return byName
+    .filter((s) => s.numbers === mostNumbers)
     .sort((a, b) => b.score - a.score)
     .map((s) => s.item);
 }
