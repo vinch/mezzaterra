@@ -46,6 +46,7 @@
     SALE_LINE_ITEMS_SELECT,
     SALE_SORT_VALUES,
     TASTING_LINE_NOTE,
+    canChangePaymentMethod,
     globalDiscountAmount,
     isPayableOnline,
     itemsSubtotal,
@@ -271,6 +272,7 @@
   }
 
   async function openDetailsModal(sale: any) {
+    error = "";
     const loaded = await formLoad.run(() => Promise.all([loadSaleItems(sale.id), loadSalePayments(sale.id)]));
     if (!loaded) return;
     [detailsSaleItems, detailsPayments] = loaded;
@@ -283,6 +285,28 @@
     detailsSale = null;
     detailsSaleItems = [];
     detailsPayments = [];
+  }
+
+  /**
+   * Mode de paiement changé depuis le détail, tant que la vente n'est pas payée (« En attente » ou
+   * « Livrée ») : set_sale_payment_method refuse une vente payée ou clôturée.
+   */
+  async function changePaymentMethod(select: HTMLSelectElement) {
+    const sale = detailsSale;
+    error = "";
+    const { error: methodError } = await supabase.rpc("set_sale_payment_method", {
+      p_sale_id: sale.id,
+      p_payment_method: select.value,
+    });
+    if (methodError) {
+      select.value = sale.payment_method ?? "";
+      error = methodError.message;
+      return;
+    }
+    /* Objet neuf, sans proxy, pour la liste (comme updateSaleStatus). */
+    const updated = { ...sale, payment_method: select.value || null };
+    detailsSale = updated;
+    sales = sales.map((s) => (s.id === sale.id ? updated : s));
   }
 
   async function downloadInvoice(saleId: string) {
@@ -907,14 +931,18 @@
   oncancel={() => answerStatus(false)}
 />
 
+{#snippet paymentOptions(empty: string)}
+  <option value="">{empty}</option>
+  {#each PAYMENT_METHOD_OPTIONS as opt}
+    <option value={opt.value}>{opt.label}</option>
+  {/each}
+{/snippet}
+
 <Modal open={!!paymentPrompt} title="Mode de paiement" maxWidth={440} onclose={() => answerPayment(null)}>
   <Field id="paid-payment" label="Mode de paiement" help={paymentPrompt?.note}>
     {#snippet children({ describedby })}
       <Select id="paid-payment" bind:value={paymentChoice} {describedby}>
-        <option value="">Choisir…</option>
-        {#each PAYMENT_METHOD_OPTIONS as opt}
-          <option value={opt.value}>{opt.label}</option>
-        {/each}
+        {@render paymentOptions("Choisir…")}
       </Select>
     {/snippet}
   </Field>
@@ -1077,10 +1105,7 @@
       <Field id="sale-payment" label="Mode de paiement" help="Sinon, demandé au passage en « Payée ».">
         {#snippet children({ describedby })}
           <Select id="sale-payment" bind:value={formData.payment_method} {describedby}>
-            <option value="">— Non renseigné —</option>
-            {#each PAYMENT_METHOD_OPTIONS as opt}
-              <option value={opt.value}>{opt.label}</option>
-            {/each}
+            {@render paymentOptions("— Non renseigné —")}
           </Select>
         {/snippet}
       </Field>
@@ -1132,6 +1157,9 @@
     {#if detailsSale}<StatusBadge status={detailsSale.status} />{/if}
   {/snippet}
   {#if detailsSale}
+    {#if error}
+      <div class="error-message" role="alert">{error}</div>
+    {/if}
     <dl class="ui-facts">
       <div><dt>Date</dt><dd>{formatDate(detailsSale.date)}</dd></div>
       <div>
@@ -1141,7 +1169,18 @@
         </dd>
       </div>
       <div><dt>Facture</dt><dd>{detailsSale.invoice_number || "—"}</dd></div>
-      <div><dt>Mode de paiement</dt><dd>{paymentMethodLabel(detailsSale.payment_method)}</dd></div>
+      {#if canChangePaymentMethod(detailsSale.status)}
+        <div>
+          <dt><label for="details-payment">Mode de paiement</label></dt>
+          <dd>
+            <Select id="details-payment" value={detailsSale.payment_method ?? ""} onchange={(e) => changePaymentMethod(e.currentTarget)}>
+              {@render paymentOptions("— Non renseigné —")}
+            </Select>
+          </dd>
+        </div>
+      {:else}
+        <div><dt>Mode de paiement</dt><dd>{paymentMethodLabel(detailsSale.payment_method)}</dd></div>
+      {/if}
       {#if detailsSale.tasting_id}
         <div><dt>Dégustation</dt><dd><a href="/manage/tastings/{detailsSale.tasting_id}/live">{tastingLabel(detailsSale.tasting_id)}</a></dd></div>
       {/if}
