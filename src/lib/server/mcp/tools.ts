@@ -7,7 +7,7 @@ import { appellationText, isDiscontinued, lotLabel, lotLabelSelect, productTypeL
 import { kindInfo } from "$lib/productKinds";
 import { itemsSubtotal, PAYMENT_METHOD_OPTIONS, paymentMethodLabel, quantitiesByLot } from "$lib/sales";
 import { escapeLike, fetchAllRows, NEW_ROW } from "$lib/supabase";
-import { customerDisplayLabel, lastNameLike, namesakes } from "$lib/customerDisplay";
+import { customerDisplayLabel, lastNameLike, namesakes, phoneKey } from "$lib/customerDisplay";
 import { formatDate, formatEUR } from "$lib/format";
 import { errorMessage } from "$lib/async";
 import { bottlesLabel, signedQuantity, STOCK_REASONS, stockReasonLabel } from "$lib/stock";
@@ -128,6 +128,14 @@ function describeCustomer(c: CustomerRow): string {
   return `${customerDisplayLabel(c)}${contact ? ` — ${contact}` : ""} (customer_id: ${c.id})`;
 }
 
+function fetchCustomerRows(db: Db, withPhoneOnly = false): Promise<CustomerRow[]> {
+  return fetchAllRows<CustomerRow>((from, to) => {
+    let query = db.from("customer").select(CUSTOMER_SELECT);
+    if (withPhoneOnly) query = query.not("phone_number", "is", null);
+    return query.order("id").range(from, to);
+  });
+}
+
 function customerList(customers: CustomerRow[]): string {
   return customers.map((c) => `- ${describeCustomer(c)}`).join("\n");
 }
@@ -245,10 +253,15 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       annotations: { readOnlyHint: true },
     },
     safe(async ({ query }) => {
-      const customers = await fetchAllRows<CustomerRow>((from, to) => db.from("customer").select(CUSTOMER_SELECT).order("id").range(from, to));
-      const found = fuzzySearch(customers, query, (c) =>
-        [c.first_name, c.last_name, c.company_name, c.email, c.phone_number?.replace(/\s/g, ""), c.city].filter(Boolean).join(" "),
-      );
+      const customers = await fetchCustomerRows(db);
+      /* Un numéro dicté arrive en morceaux (« 0470 12 34 56 ») : comparé entier, chiffres seuls. */
+      const phone = /\p{L}/u.test(query) ? "" : phoneKey(query);
+      const found =
+        phone.length >= 6
+          ? customers.filter((c) => phoneKey(c.phone_number).endsWith(phone))
+          : fuzzySearch(customers, query, (c) =>
+              [c.first_name, c.last_name, c.company_name, c.email, phoneKey(c.phone_number), c.city].filter(Boolean).join(" "),
+            );
       const { items, heading } = shown(found, 10, "client(s)");
       return text(
         found.length
@@ -265,8 +278,9 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       description:
         "Crée une fiche client. Refuse si un client a déjà le même email, le même téléphone ou le même nom, et les liste : demande alors s'il s'agit de lui, et ne repasse create_anyway à true que si l'admin confirme que c'est une autre personne.",
       inputSchema: z.object({
-        first_name: z.string().min(1),
-        last_name: z.string().default(""),
+        /* Prénom et nom obligatoires, comme dans la gestion (factures, doublons par nom). */
+        first_name: z.string().trim().min(1),
+        last_name: z.string().trim().min(1).describe("Nom de famille : le demander s'il n'a pas été dit."),
         email: z.email().optional(),
         phone: z.string().optional(),
         company_name: z.string().optional(),
@@ -289,17 +303,19 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
         city: clean(input.city),
       };
       if (!create_anyway) {
+        const phone = phoneKey(customer.phone_number);
         const lookups = [
           db.from("customer").select(CUSTOMER_SELECT).ilike("last_name", lastNameLike(customer)),
           ...(customer.email ? [db.from("customer").select(CUSTOMER_SELECT).ilike("email", escapeLike(customer.email))] : []),
-          ...(customer.phone_number ? [db.from("customer").select(CUSTOMER_SELECT).eq("phone_number", customer.phone_number)] : []),
         ];
-        const results = await Promise.all(lookups);
+        /* Même numéro écrit autrement (« 0470/12.34.56 », « +32 470… ») : comparé chiffres seuls. */
+        const [results, withPhone] = await Promise.all([Promise.all(lookups), phone ? fetchCustomerRows(db, true) : []]);
         const failed = results.find((r) => r.error);
         if (failed?.error) return failure(failed.error.message);
-        const [byName, ...byContact] = results.map((r) => r.data ?? []);
+        const [byName, byEmail = []] = results.map((r) => r.data ?? []);
+        const byPhone = withPhone.filter((c) => phoneKey(c.phone_number) === phone);
         const matches = new Map<string, CustomerRow>();
-        for (const c of [...namesakes({ id: "", ...customer }, byName), ...byContact.flat()]) matches.set(c.id, c);
+        for (const c of [...namesakes({ id: "", ...customer }, byName), ...byEmail, ...byPhone]) matches.set(c.id, c);
         if (matches.size) {
           return text(
             `Pas créé : ${matches.size > 1 ? "ces clients ressemblent" : "ce client ressemble"} à ${customerDisplayLabel(customer)} :\n${customerList([...matches.values()])}\nDemande si c'est l'un d'eux ; sinon rappelle create_customer avec create_anyway: true.`,

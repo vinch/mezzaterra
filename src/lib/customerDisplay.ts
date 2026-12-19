@@ -66,3 +66,12 @@ export function namesakeIds(customers: Named[]): Set<string> {
 export function lastNameLike(c: { last_name: string }): string {
   return fold(c.last_name.trim().replace(/\s+/g, " ")).replace(/[\\%_]/g, "\\$&").replace(/[aceinouy]/g, "_");
 }
+
+/**
+ * Numéro de téléphone comparable : chiffres seuls, indicatif belge ramené au 0
+ * (« +32 470 12.34.56 », « 0470/12 34 56 » → « 0470123456 »).
+ */
+export function phoneKey(phone: string | null | undefined): string {
+  const digits = (phone ?? "").replace(/\D/g, "").replace(/^00/, "");
+  return digits.startsWith("32") && digits.length >= 10 ? `0${digits.slice(2)}` : digits;
+}
