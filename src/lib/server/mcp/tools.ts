@@ -112,6 +112,20 @@ const isoDate = z
 /** Raisons qu'un admin saisit à la main : la sortie d'une vente vient de son passage à « Payée ». */
 const MANUAL_REASONS = STOCK_REASONS.filter((r) => r.value !== "sale_out");
 
+/**
+ * Une réponse perdue (réseau mobile) fait redicter ou relancer la même écriture : un mouvement ou une
+ * vente identique enregistré depuis moins de ce délai est signalé au lieu d'être créé une seconde fois.
+ */
+const REPEAT_MINUTES = 2;
+const confirmRepeat = z
+  .boolean()
+  .optional()
+  .describe("true seulement si l'admin confirme qu'il s'agit bien d'une seconde opération identique.");
+
+function sinceRepeatWindow(): string {
+  return new Date(Date.now() - REPEAT_MINUTES * 60_000).toISOString();
+}
+
 /** Un mouvement saisi par erreur s'annule pendant ce délai ; au-delà, on corrige depuis la gestion. */
 const UNDO_HOURS = 24;
 
@@ -193,13 +207,27 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
         quantity: z.number().int().positive().describe("Nombre de bouteilles (ou de contenants)."),
         date: isoDate,
         note: z.string().optional().describe("Précision libre (« dégustation chez Marc »)."),
+        confirm_repeat: confirmRepeat,
       }),
       annotations: { destructiveHint: false },
     },
-    safe(async ({ lot_id, reason, quantity, date, note }) => {
-      const [[lot], before, day] = await Promise.all([fetchLots(db, [lot_id]), fetchStockMap([lot_id], db), date ?? today(db)]);
-      if (!lot) return failure("Lot introuvable : cherche-le d'abord avec find_products.");
+    safe(async ({ lot_id, reason, quantity, date, note, confirm_repeat }) => {
       const delta = signedQuantity(reason, quantity);
+      const [[lot], before, day, recent] = await Promise.all([
+        fetchLots(db, [lot_id]),
+        fetchStockMap([lot_id], db),
+        date ?? today(db),
+        confirm_repeat
+          ? null
+          : db.from("stock_move").select("id").match({ lot_id, reason, quantity: delta }).gte("created_at", sinceRepeatWindow()).limit(1),
+      ]);
+      if (!lot) return failure("Lot introuvable : cherche-le d'abord avec find_products.");
+      if (recent?.error) return failure(recent.error.message);
+      if (recent?.data?.length) {
+        return text(
+          `Pas enregistré : le même mouvement (${stockReasonLabel(reason)}, ${bottlesLabel(quantity)}, ${lotLabel(lot)}) a été saisi il y a moins de ${REPEAT_MINUTES} min (movement_id: ${recent.data[0].id}). Stock : ${before.get(lot_id) ?? 0}. S'il s'agit bien d'un second mouvement, rappelle avec confirm_repeat: true.`,
+        );
+      }
       const { data: move, error } = await db
         .from("stock_move")
         .insert({ lot_id, reason, quantity: delta, date: day, note: clean(note) })
@@ -351,10 +379,11 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
           .optional()
           .describe(PAYMENT_METHOD_OPTIONS.map((p) => `${p.value} : ${p.label}`).join(", ")),
         note: z.string().optional(),
+        confirm_repeat: confirmRepeat,
       }),
       annotations: { destructiveHint: false },
     },
-    safe(async ({ customer_id, items, date, payment_method, note }) => {
+    safe(async ({ customer_id, items, date, payment_method, note, confirm_repeat }) => {
       const lotIds = [...new Set(items.map((i) => i.lot_id))];
       const [{ data: customer, error: customerError }, lots, stock, day] = await Promise.all([
         db.from("customer").select(CUSTOMER_SELECT).eq("id", customer_id).maybeSingle(),
@@ -384,13 +413,26 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
         );
       }
       const total = itemsSubtotal(lines);
+      if (!confirm_repeat) {
+        const { data: recent, error: recentError } = await db
+          .from("sale")
+          .select("id")
+          .match({ customer_id, total_price: total })
+          .gte("created_at", sinceRepeatWindow())
+          .limit(1);
+        if (recentError) return failure(recentError.message);
+        if (recent.length) {
+          return text(
+            `Pas créée : une vente de ${formatEUR(total)} pour ${customerDisplayLabel(customer)} a été créée il y a moins de ${REPEAT_MINUTES} min (sale_id: ${recent[0].id}). S'il s'agit bien d'une seconde vente, rappelle avec confirm_repeat: true.`,
+          );
+        }
+      }
       const { data: saleId, error } = await db.rpc("save_sale", {
         p_sale_id: NEW_ROW,
         p_sale: { date: day, customer_id, total_price: total, note: clean(note), payment_method: payment_method ?? null },
         p_items: lines.map(({ lot_id, quantity, price }) => ({ lot_id, quantity, price })),
       });
       if (error || !saleId) return failure(error?.message || "Vente non créée");
-
 
       return text(
         [
