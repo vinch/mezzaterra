@@ -333,7 +333,7 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
     {
       title: "Créer une vente",
       description:
-        "Crée une vente « En attente » pour un client, au prix catalogue sauf prix précisé. Le stock sort et la facture est numérotée quand la vente passe à « Payée », dans la gestion.",
+        "Crée une vente « En attente » pour un client, au prix catalogue sauf prix précisé, dans la limite du stock de chaque lot. Le stock sort et la facture est numérotée quand la vente passe à « Payée », dans la gestion.",
       inputSchema: z.object({
         customer_id: z.guid().describe("customer_id donné par find_customers ou create_customer."),
         items: z
@@ -376,6 +376,13 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       if (noPrice.length) {
         return failure(`Pas de prix catalogue pour ${noPrice.map((l) => lotLabel(l.lot)).join(", ")} : demande le prix (unit_price).`);
       }
+      /* Même règle que la page Ventes : pas plus de bouteilles par lot que le stock disponible. */
+      const short = [...quantitiesByLot(lines)].filter(([id, qty]) => qty > (stock.get(id) ?? 0));
+      if (short.length) {
+        return failure(
+          `Stock insuffisant, vente non créée : ${short.map(([id, qty]) => `${qty} demandé(s) pour ${stock.get(id) ?? 0} en stock (${lotLabel(byId.get(id))})`).join(" ; ")}.`,
+        );
+      }
       const total = itemsSubtotal(lines);
       const { data: saleId, error } = await db.rpc("save_sale", {
         p_sale_id: NEW_ROW,
@@ -384,15 +391,12 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       });
       if (error || !saleId) return failure(error?.message || "Vente non créée");
 
-      /* Une vente en attente ne sort pas encore son stock : on prévient seulement s'il ne suffira pas. */
-      const short = [...quantitiesByLot(lines)].filter(([id, qty]) => qty > (stock.get(id) ?? 0));
 
       return text(
         [
           `Vente créée (en attente) pour ${customerDisplayLabel(customer)} :`,
           ...lines.map((l) => `- ${l.quantity} × ${lotLabel(l.lot)} à ${formatEUR(l.price)}`),
           `Total : ${formatEUR(total)}${payment_method ? ` · ${paymentMethodLabel(payment_method)}` : ""}.`,
-          ...short.map(([id, qty]) => `Attention : ${qty} demandé(s) pour ${stock.get(id) ?? 0} en stock (${lotLabel(byId.get(id))}).`),
           `À passer en « Payée » dans la gestion (${origin}/manage/sales) : le stock sortira et la facture sera numérotée. sale_id: ${saleId}`,
         ].join("\n"),
       );
