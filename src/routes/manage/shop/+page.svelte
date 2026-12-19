@@ -21,7 +21,7 @@
 
   /**
    * Boutique en ligne : l'interrupteur qui l'ouvre au public, le lien d'aperçu pour la tester avant,
-   * le mode de paiement (en ligne ou à la remise), les réglages de remise (retrait, livraison) et les
+   * le mode de paiement (en ligne ou à la réception), les réglages de retrait et de livraison et les
    * dernières commandes passées sur le site.
    */
   type Setting = Tables<"shop_setting">;
@@ -29,9 +29,9 @@
     sale: { status: string } | null;
   };
 
-  /* Payée en ligne ou à payer à la remise, une commande devient une vente : son statut est celui de la
-     vente (« En attente » si le paiement est à régler : à la remise, stock insuffisant, montant
-     différent). À payer à la remise sans vente : la vente a été supprimée. */
+  /* Payée en ligne ou à payer à la réception, une commande devient une vente : son statut est celui de la
+     vente (« En attente » si le paiement est à régler : à la réception, stock insuffisant, montant
+     différent). À payer à la réception sans vente : la vente a été supprimée. */
   const status = (o: WebOrder) =>
     o.sale
       ? { kind: "sale" as const, value: o.sale.status }
@@ -111,7 +111,7 @@
     error = success = "";
     try {
       await update({ online_payment: online });
-      success = online ? "Les commandes se paient en ligne (Stripe)." : "Les commandes se paient à la remise.";
+      success = online ? "Les commandes se paient en ligne (Stripe)." : "Les commandes se paient à la réception (retrait ou livraison).";
     } catch (e) {
       error = errorMessage(e);
     }
@@ -150,7 +150,7 @@
 
 </script>
 
-<ManagePageShell title="Boutique en ligne" subtitle="Vente sur le site : ouverture, paiement, remise et commandes">
+<ManagePageShell title="Boutique en ligne" subtitle="Vente sur le site : ouverture, paiement, retrait et livraison, commandes">
   {#if loading}
     <Spinner />
   {:else}
@@ -170,14 +170,14 @@
           {#if !setting.enabled}
             <p class="t-caption hint">
               L’aperçu ouvre la boutique pour votre navigateur seulement (30 jours). Une commande passée en aperçu est réelle : elle crée
-              une vente (payée en ligne, ou en attente du paiement à la remise) ; elle est marquée « aperçu ».
+              une vente (payée en ligne, ou en attente du paiement à la réception) ; elle est marquée « aperçu ».
             </p>
           {/if}
         </Card>
 
         <Card title="Paiement">
           <div class="ui-row-actions" role="radiogroup" aria-label="Paiement des commandes">
-            {#each [{ online: false, label: "À la remise" }, { online: true, label: "En ligne (Stripe)" }] as o (o.online)}
+            {#each [{ online: false, label: "À la réception" }, { online: true, label: "En ligne (Stripe)" }] as o (o.online)}
               <label class="ui-chip">
                 <input type="radio" name="shop-payment" checked={setting.online_payment === o.online} onchange={() => savePayment(o.online)} />
                 {o.label}
@@ -189,13 +189,13 @@
               Le client paie à la commande ({ONLINE_PAYMENT_METHODS}) ; la vente est créée « Payée ». Demande le compte
               Stripe configuré (clés et webhook).
             {:else}
-              Le client commande sans payer et règle à la remise, {PAY_ON_DELIVERY_METHODS}. La commande crée une vente « En attente », qui
+              Le client commande sans payer et règle à la réception (au retrait ou à la livraison), {PAY_ON_DELIVERY_METHODS}. La commande crée une vente « En attente », qui
               réserve son stock : marquez-la payée à l’encaissement, ou supprimez-la si le client se désiste.
             {/if}
           </p>
         </Card>
 
-        <Card title="Remise">
+        <Card title="Retrait et livraison">
           <form class="ui-grid-2" onsubmit={save}>
             <div class="wide">
               <Field id="shop-pickup" label="Adresse de retrait" help="Affichée dans le panier pour le retrait (gratuit). Vide : vous la donnez en convenant du moment.">
@@ -236,7 +236,7 @@
                 <tr>
                   <SortHeader column="date" label="Date" firstDir="desc" bind:sort={orderSort} />
                   <SortHeader column="customer" label="Client" bind:sort={orderSort} />
-                  <th scope="col">Remise</th>
+                  <th scope="col">Retrait / livraison</th>
                   <th scope="col">Paiement</th>
                   <SortHeader column="status" label="Statut" bind:sort={orderSort} />
                   <SortHeader column="total" label="Total" num bind:sort={orderSort} />
@@ -249,7 +249,7 @@
                     <td>{formatDate(o.created_at)}</td>
                     <td>{o.first_name} {o.last_name}{#if o.preview}<span class="t-muted"> · aperçu</span>{/if}</td>
                     <td>{o.fulfilment === "delivery" ? "Livraison" : "Retrait"}</td>
-                    <td>{o.status === "placed" ? "À la remise" : "En ligne"}</td>
+                    <td>{o.status === "placed" ? "À la réception" : "En ligne"}</td>
                     <td>
                       {#if o.sale_id}<a href="/manage/sales?facture={o.sale_id}" aria-label="Voir la vente"><StatusBadge kind={st.kind} status={st.value} /></a>
                       {:else}<StatusBadge kind={st.kind} status={st.value} />{/if}

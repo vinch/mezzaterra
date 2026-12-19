@@ -23,7 +23,7 @@ export type ShopState = {
   /** Livraison offerte à partir de ce montant de bouteilles ; null : jamais. */
   freeDeliveryFrom: number | null;
   deliveryPostcodes: string[];
-  /** Paiement en ligne (Stripe) ; sinon à la remise (espèces, Payconiq, virement). */
+  /** Paiement en ligne (Stripe) ; sinon à la réception (espèces, Payconiq, virement). */
   onlinePayment: boolean;
 };
 
@@ -68,7 +68,7 @@ export async function lotLabels(db: SupabaseClient<Database>, ids: string[]): Pr
 /** Ce qu'une alerte email dit d'un paiement ou d'une commande : client, titre et détails. */
 export type AlertContext = { customer: string; title: string; details: string[] };
 
-/** Alerte d'une commande en ligne : contenu, remise, coordonnées et message du client. */
+/** Alerte d'une commande en ligne : contenu, retrait ou livraison, coordonnées et message du client. */
 export async function webOrderAlert(db: SupabaseClient<Database>, orderId: string): Promise<AlertContext> {
   const { data: o } = await db
     .from("web_order")

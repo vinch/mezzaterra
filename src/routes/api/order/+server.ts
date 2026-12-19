@@ -6,6 +6,7 @@ import { cleanText as text, isValidEmail } from "$lib/contact";
 import { lotLabels, previewToken, webOrderAlert } from "$lib/server/shop";
 import { sendAlert } from "$lib/server/email";
 import { formatEUR } from "$lib/format";
+import { paidOnReceptionWhen } from "$lib/paymentMethods";
 import { verifyTurnstile } from "$lib/server/turnstile";
 import { isUuid } from "$lib/publicData";
 import { CART_MAX_PER_LOT } from "$lib/cart.svelte";
@@ -15,7 +16,7 @@ import { CART_MAX_PER_LOT } from "$lib/cart.svelte";
  * réglage de la boutique :
  *  - paiement en ligne : session Stripe Checkout, dont l'URL est renvoyée ; le webhook transforme
  *    ensuite la commande payée en vente ;
- *  - paiement à la remise : create_web_order en a déjà fait une vente « En attente » ; alerte email et
+ *  - paiement à la réception : create_web_order en a déjà fait une vente « En attente » ; alerte email et
  *    URL de la page de confirmation.
  * Flux complet : README, migrations 20261214120000 et 20261219120000.
  */
@@ -54,14 +55,14 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
   if (!items.length) error(400, "Votre panier est vide.");
   if (!order.first_name || !order.last_name) error(400, "Merci d’indiquer votre prénom et votre nom.");
   if (!isValidEmail(order.email)) error(400, "Cette adresse email ne semble pas valide.");
-  if (!order.phone) error(400, "Merci d’indiquer un numéro de téléphone pour convenir de la remise.");
+  if (!order.phone) error(400, "Merci d’indiquer un numéro de téléphone pour convenir du retrait ou de la livraison.");
   if (order.fulfilment === "delivery" && (!order.address_line_1 || !order.zip_code || !order.city)) {
     error(400, "Merci de compléter l’adresse de livraison.");
   }
   if (body.age_ok !== true) error(400, "La vente d’alcool est réservée aux personnes de 16 ans ou plus.");
   if (body.terms_ok !== true) error(400, "Merci d’accepter les conditions de vente.");
   /* Anti-robot : chaque commande réserve du stock (40 min en ligne, jusqu'à suppression de la vente à
-     la remise), un script pourrait tout bloquer. */
+     payer à la réception), un script pourrait tout bloquer. */
   if (!(await verifyTurnstile(text(body.turnstileToken, 4096), getClientAddress))) {
     error(403, "La vérification anti-robot a échoué. Merci de réessayer.");
   }
@@ -76,15 +77,16 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
   const created = data as { id: string; total: number; delivery_fee: number; items: { lot_id: string; quantity: number; price: number }[] };
 
   if (!client) {
-    /* À payer à la remise : la vente existe déjà, il reste à prévenir pour convenir de la remise. */
+    /* À payer à la réception : la vente existe déjà, il reste à prévenir pour convenir du moment. */
+    const when = paidOnReceptionWhen(order.fulfilment);
     const ctx = await webOrderAlert(db, created.id);
     const amount = formatEUR(created.total);
     await sendAlert({
-      subject: `[${ctx.title}] ${amount} à payer à la remise — ${ctx.customer}`,
+      subject: `[${ctx.title}] ${amount} à payer ${when} — ${ctx.customer}`,
       title: ctx.title,
       amount,
       customer: ctx.customer,
-      lines: ["Vente créée « En attente » : à payer à la remise, puis à marquer comme payée.", ...ctx.details],
+      lines: [`Vente créée « En attente » : à payer ${when}, puis à marquer comme payée.`, ...ctx.details],
       idempotencyKey: `web-order-${created.id}`,
     });
     return json({ url: `/commande/${created.id}` });

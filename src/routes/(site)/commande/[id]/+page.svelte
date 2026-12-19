@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { cart } from "$lib/cart.svelte";
-  import { PAY_ON_DELIVERY_METHODS } from "$lib/paymentMethods";
+  import { PAY_ON_DELIVERY_METHODS, paidOnReceptionWhen } from "$lib/paymentMethods";
   import { formatEUR } from "$lib/format";
 
   let { data } = $props();
@@ -28,7 +28,7 @@
       <h1 class="mz-display mz-h2">Merci, {order.first_name} !</h1>
       {#if order.status === "placed"}
         <p>
-          Votre commande de <strong>{formatEUR(order.total)}</strong> est enregistrée. Vous la réglez à la remise,
+          Votre commande de <strong>{formatEUR(order.total)}</strong> est enregistrée. Vous la réglez {paidOnReceptionWhen(order.fulfilment)},
           {PAY_ON_DELIVERY_METHODS}.
         </p>
       {:else}

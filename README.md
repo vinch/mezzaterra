@@ -200,15 +200,15 @@ Ouverte, une fiche propose « Ajouter au panier », le panier (localStorage) mè
 `/api/order` (CAPTCHA Turnstile, comme le contact) appelle `create_web_order` (prix et stock relus en base, zone de livraison vérifiée,
 stock réservé 40 min dans `web_order`, retiré de `public_lot_availability`) et ouvre Stripe Checkout.
 Le webhook appelle `complete_web_order` : client trouvé ou créé, vente « En attente » (lignes, ligne
-« Livraison », note avec le mode de remise), paiement enregistré, vente « Payée » (stock sorti, facture
+« Livraison », note avec le retrait ou la livraison), paiement enregistré, vente « Payée » (stock sorti, facture
 numérotée), alerte email. Stock devenu insuffisant ou montant différent : la vente est créée mais reste
 « En attente », signalée par l'alerte et dans le détail de la vente. Une session Stripe expirée libère la
 réservation (`expire_web_order`). Sans cette migration, la boutique est lue comme fermée et le reste du
 site marche : elle s'applique avant ou après le code, après `20261213120000`.
 
 `20261219120000_web_shop_pay_on_delivery.sql` ajoute le choix du paiement (`shop_setting.online_payment`,
-Gestion → Boutique en ligne → Paiement) : en ligne (Stripe, flux ci-dessus) ou à la remise (espèces,
-Payconiq, virement), réglage de départ en attendant le compte Stripe. À la remise, `/api/order` n'a pas
+Gestion → Boutique en ligne → Paiement) : en ligne (Stripe, flux ci-dessus) ou à la réception, au retrait ou à la livraison (espèces,
+Payconiq, virement), réglage de départ en attendant le compte Stripe. À la réception, `/api/order` n'a pas
 besoin de Stripe : `create_web_order` crée la commande « placed » et tout de suite sa vente « En attente »
 sans mode de paiement (`create_web_order_sale`, partagée avec `complete_web_order`), le serveur envoie
 l'alerte email et le client arrive sur `/commande/<id>`. La vente réserve son stock
@@ -238,7 +238,7 @@ pnpm update-types
 | `/huiles`, `/huiles/[id]` | Idem pour les huiles d'olive ; lien « Nos huiles » dès qu'une huile existe |
 | `/domaines/[id]` | Page d'un domaine : présentation, carte, cépages, tous ses vins |
 | `/paiement/[jeton]` | Paiement en ligne d'une vente (Stripe), lien envoyé depuis Ventes, non indexée |
-| `/panier`, `/commande/[id]` | Boutique en ligne (si ouverte) : panier, coordonnées, retrait ou livraison, paiement Stripe ou à la remise ; confirmation |
+| `/panier`, `/commande/[id]` | Boutique en ligne (si ouverte) : panier, coordonnées, retrait ou livraison, paiement Stripe ou à la réception ; confirmation |
 | `/conditions-de-vente` | Conditions générales de vente de la boutique |
 | `/apercu-boutique?t=…` | Ouvre la boutique fermée pour ce navigateur (lien donné dans Gestion → Boutique en ligne) ; `?fin` la referme |
 | `/contact` | Formulaire de contact → Demandes dans la gestion, et email à gianni@mezzaterra.be (Resend), raison préremplie via `?raison=prive\|commande\|degustation\|pro\|autre` (+ `&sujet=…`), CAPTCHA Turnstile |
@@ -252,6 +252,6 @@ pnpm update-types
 | `/manage/insights` | Marges, rotation du stock, rentabilité des dégustations |
 | `/manage/customers/[id]` | Fiche client : historique, goûts, suggestions |
 | `/manage/campaigns` | Invitations et rappels par email (Resend, ou copier / messagerie) |
-| `/manage/shop` | Boutique en ligne : interrupteur d'ouverture, lien d'aperçu, paiement (en ligne ou à la remise), retrait et livraison, dernières commandes |
+| `/manage/shop` | Boutique en ligne : interrupteur d'ouverture, lien d'aperçu, paiement (en ligne ou à la réception), retrait et livraison, dernières commandes |
 
 ⌘K / Ctrl+K ouvre la recherche globale dans la gestion.

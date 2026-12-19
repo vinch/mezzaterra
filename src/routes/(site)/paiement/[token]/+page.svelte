@@ -53,7 +53,7 @@
     </table>
 
     {#if paid}
-      <p class="done" role="status">Paiement reçu, merci ! Nous revenons vers vous pour la remise de votre commande.</p>
+      <p class="done" role="status">Paiement reçu, merci ! Nous revenons vers vous pour le retrait ou la livraison de votre commande.</p>
     {:else if data.received > 0 && !data.payable}
       <p class="mz-muted">Un paiement de {formatEUR(data.received)} a bien été reçu pour cette commande. Nous revenons vers vous pour la suite.</p>
     {:else if data.status === "cancelled"}
