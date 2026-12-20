@@ -59,6 +59,8 @@
 
   function onInput() {
     cancel();
+    /* Suggestions de la saisie précédente : plus de surlignage, Entrée ne doit pas en choisir une. */
+    active = -1;
     timer = setTimeout(search, 250);
   }
 
