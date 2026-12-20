@@ -280,6 +280,52 @@ select:disabled {
   cursor: not-allowed;
 }
 
+/* Liste de suggestions (Combobox, AddressInput), rendue dans <body> et placée par dropdownStyle. */
+.ui-listbox {
+  position: fixed;
+  z-index: 2600;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-listbox-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.ui-listbox-opt.active {
+  background: var(--mist);
+}
+
+.ui-listbox-opt.selected {
+  font-weight: 600;
+}
+
+.ui-listbox-opt.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-listbox-empty {
+  padding: 10px;
+  color: var(--ink-2);
+}
+
 /* Tableaux (DataTable) */
 .ui-table-wrap {
   overflow-x: auto;

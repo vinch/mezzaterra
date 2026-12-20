@@ -16,6 +16,8 @@
   import Field from "$lib/ui/Field.svelte";
   import RowMenu from "$lib/ui/RowMenu.svelte";
   import Select from "$lib/ui/Select.svelte";
+  import AddressInput from "$lib/ui/AddressInput.svelte";
+  import type { AddressSuggestion } from "$lib/address";
   import type { MenuItem } from "$lib/ui/Menu.svelte";
   import { IconEye, IconPencil, IconPlus, IconTrash } from "$lib/ui/icons";
   import Spinner from "$lib/ui/Spinner.svelte";
@@ -134,6 +136,11 @@
     formOpen = false;
     editing = null;
     error = "";
+  }
+
+  /** Suggestion d'adresse choisie : remplit les champs liés (code postal, ville, pays). */
+  function fill(f: RefField, address: AddressSuggestion) {
+    Object.assign(form, f.fill?.(address));
   }
 
   function toPayload(): Record<string, unknown> {
@@ -303,6 +310,8 @@
                   <option value={o.value}>{o.label}</option>
                 {/each}
               </Select>
+            {:else if f.type === "address"}
+              <AddressInput {id} bind:value={form[f.key]} required={f.required} {describedby} onpick={(a) => fill(f, a)} />
             {:else if f.type === "textarea"}
               <textarea {id} class="ui-control" rows="3" bind:value={form[f.key]} placeholder={f.placeholder ?? ""} aria-describedby={describedby}></textarea>
             {:else}

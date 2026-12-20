@@ -3,7 +3,7 @@
   import { page } from "$app/stores";
   import RefCrudPage from "$lib/components/manage/RefCrudPage.svelte";
   import { customerDisplayLabel } from "$lib/customerDisplay";
-  import { addressFields, COUNTRY_COLUMN, countryOptions } from "$lib/components/manage/refCrud";
+  import { addressFields, COUNTRY_COLUMN } from "$lib/components/manage/refCrud";
   import { fetchCountries } from "$lib/manageData";
   import type { Country } from "$lib/types";
 
@@ -30,7 +30,7 @@
   fields={[
     { key: "first_name", label: "Prénom", required: true },
     { key: "last_name", label: "Nom", required: true },
-    ...addressFields(countryOptions(countries)),
+    ...addressFields(countries),
     { key: "company_name", label: "Entreprise", help: "Client professionnel : nom et TVA figurent sur ses factures." },
     { key: "vat", label: "Numéro de TVA" },
   ]}

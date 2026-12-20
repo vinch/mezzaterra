@@ -1,3 +1,4 @@
+import type { AddressSuggestion } from "$lib/address";
 import type { Country, Region } from "$lib/types";
 import { DEFAULT_KIND, PRODUCT_KIND_OPTIONS } from "$lib/productKinds";
 import type { SortValue } from "$lib/sort";
@@ -13,7 +14,8 @@ export type RefOption = { value: string; label: string };
 export type RefField = {
   key: string;
   label: string;
-  type?: "text" | "textarea" | "email" | "tel" | "url" | "number" | "select" | "checkbox";
+  /** `address` : champ texte avec suggestions d'adresses (AddressInput), voir `fill`. */
+  type?: "text" | "textarea" | "email" | "tel" | "url" | "number" | "select" | "checkbox" | "address";
   required?: boolean;
   /** Options d'un `select` (souvent issues d'un autre référentiel, donc réactives). */
   options?: RefOption[];
@@ -27,6 +29,8 @@ export type RefField = {
   /** Nettoie une saisie non vide avant l'enregistrement ; `null` la refuse, avec `invalid` comme message. */
   normalize?: (value: string) => string | null;
   invalid?: string;
+  /** Champ `address` : autres champs remplacés par ceux de la suggestion choisie (vidés s'il ne les a pas). */
+  fill?: (address: AddressSuggestion) => Record<string, string>;
 };
 
 /** Colonne du tableau (la première est en gras, ou lien vers la fiche). */
@@ -77,20 +81,30 @@ export function regionOptions(regions: Region[]): RefOption[] {
 }
 
 /** Coordonnées : email, téléphone, adresse et pays (clients, fournisseurs, transporteurs). */
-export function addressFields(countries: RefOption[]): RefField[] {
+export function addressFields(countries: Country[]): RefField[] {
   return [
     { key: "email", label: "Email", type: "email" },
     { key: "phone_number", label: "Téléphone", type: "tel" },
-    { key: "address_line_1", label: "Adresse ligne 1", full: true },
+    {
+      key: "address_line_1",
+      label: "Adresse ligne 1",
+      type: "address",
+      full: true,
+      fill: (a) => ({
+        zip_code: a.zip,
+        city: a.city,
+        country_id: countries.find((c) => c.iso_code.toUpperCase() === a.countryCode)?.id ?? "",
+      }),
+    },
     { key: "address_line_2", label: "Adresse ligne 2", full: true },
     { key: "zip_code", label: "Code postal" },
     { key: "city", label: "Ville" },
-    { key: "country_id", label: "Pays", type: "select", options: countries },
+    { key: "country_id", label: "Pays", type: "select", options: countryOptions(countries) },
   ];
 }
 
 /** Contact professionnel (fournisseurs, transporteurs). */
-export function contactFields(countries: RefOption[]): RefField[] {
+export function contactFields(countries: Country[]): RefField[] {
   return [
     { key: "name", label: "Nom", required: true, full: true },
     ...addressFields(countries),
