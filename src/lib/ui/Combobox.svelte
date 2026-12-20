@@ -13,9 +13,9 @@
 
 <script lang="ts">
   import { preventDefault } from "$lib/ui/events";
-  import { onMount, tick, type Snippet } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import { IconSearch } from "./icons";
-  import { portal } from "./portal";
+  import { dropdown } from "./portal";
   import { fold } from "$lib/format";
 
   /**
@@ -54,7 +54,6 @@
   let open = $state(false);
   let active = $state(-1);
   let inputEl = $state<HTMLInputElement | undefined>();
-  let listStyle = $state("");
   let prevValue = value;
 
   let selected = $derived(value ? options.find((o) => o.id === value) ?? null : null);
@@ -77,33 +76,6 @@
   $effect.pre(() => {
     if (selected && !open && query !== selected.label) query = selected.label;
   });
-
-  function position() {
-    if (!inputEl || !open) return;
-    const r = inputEl.getBoundingClientRect();
-    const below = window.innerHeight - r.bottom - 4;
-    const up = below < 160 && r.top > below;
-    const maxH = Math.min(280, up ? r.top - 8 : below - 4);
-    listStyle = up
-      ? `left:${r.left}px;width:${Math.max(r.width, 280)}px;bottom:${window.innerHeight - r.top + 4}px;max-height:${maxH}px;`
-      : `left:${r.left}px;width:${Math.max(r.width, 280)}px;top:${r.bottom + 4}px;max-height:${maxH}px;`;
-  }
-
-  onMount(() => {
-    const re = () => open && position();
-    window.addEventListener("scroll", re, true);
-    window.addEventListener("resize", re);
-    return () => {
-      window.removeEventListener("scroll", re, true);
-      window.removeEventListener("resize", re);
-    };
-  });
-
-  async function show() {
-    open = true;
-    await tick();
-    position();
-  }
 
   function choose(opt: ComboOption) {
     if (opt.disabled) return;
@@ -129,7 +101,7 @@
   function onKeydown(e: KeyboardEvent) {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      if (!open) void show();
+      open = true;
       move(1);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
@@ -158,7 +130,7 @@
       prevValue = "";
       onchange?.();
     }
-    void show();
+    open = true;
   }
 
   function onBlur() {
@@ -189,17 +161,17 @@
     {placeholder}
     bind:value={query}
     oninput={onInput}
-    onfocus={show}
-    onclick={show}
+    onfocus={() => (open = true)}
+    onclick={() => (open = true)}
     onblur={onBlur}
     onkeydown={onKeydown}
   />
 </div>
 
-{#if open}
-  <ul id={listId} class="combo-list" role="listbox" style={listStyle} use:portal>
+{#if open && inputEl}
+  <ul id={listId} class="ui-listbox" role="listbox" use:dropdown={inputEl}>
     {#if filtered.length === 0}
-      <li class="combo-empty" role="presentation">{emptyText}</li>
+      <li class="ui-listbox-empty" role="presentation">{emptyText}</li>
     {/if}
     {#each filtered as opt, i (opt.id)}
       <li
@@ -207,8 +179,9 @@
         role="option"
         aria-selected={value === opt.id}
         aria-disabled={opt.disabled ? "true" : undefined}
-        class="combo-opt"
+        class="ui-listbox-opt"
         class:active={i === active}
+        class:selected={value === opt.id}
         class:disabled={opt.disabled}
         onmousedown={preventDefault(() => choose(opt))}
         onmouseenter={() => (active = i)}
@@ -238,50 +211,5 @@
 
   .combo input {
     padding-left: 36px;
-  }
-
-  .combo-list {
-    position: fixed;
-    z-index: 2600;
-    margin: 0;
-    padding: 6px;
-    list-style: none;
-    overflow-y: auto;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-    box-shadow: var(--shadow-pop);
-    font-family: var(--font-sans);
-    font-size: 14px;
-    color: var(--ink);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .combo-opt {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 40px;
-    padding: 6px 10px;
-    border-radius: var(--r-sm);
-    cursor: pointer;
-  }
-
-  .combo-opt.active {
-    background: var(--mist);
-  }
-
-  .combo-opt[aria-selected="true"] {
-    font-weight: 600;
-  }
-
-  .combo-opt.disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
-  .combo-empty {
-    padding: 10px;
-    color: var(--ink-2);
   }
 </style>

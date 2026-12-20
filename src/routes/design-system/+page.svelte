@@ -7,6 +7,7 @@
   import "$lib/styles/manage-shared.css";
   import { onMount } from "svelte";
   import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
+  import AddressInput from "$lib/ui/AddressInput.svelte";
   import AmountTypeInput from "$lib/ui/AmountTypeInput.svelte";
   import Button from "$lib/ui/Button.svelte";
   import Card from "$lib/ui/Card.svelte";
@@ -154,6 +155,8 @@
   let name = $state("");
   let robe = $state("");
   let customer = $state("");
+  let address = $state("");
+  let addressPlace = $state("");
   let discount = $state("10");
   let discountType = $state<"amount" | "percent">("percent");
   let quantity = $state(6);
@@ -426,6 +429,11 @@
               <Field id="ds-customer" label="Client" help="Combobox : taper, ↑ ↓ puis Entrée.">
                 {#snippet children({ describedby, invalid })}
                   <Combobox id="ds-customer" bind:value={customer} options={customers} {describedby} {invalid} placeholder="Rechercher un client…" />
+                {/snippet}
+              </Field>
+              <Field id="ds-address" label="Adresse" help={addressPlace || "AddressInput : suggestions OpenStreetMap ; onpick remplit code postal, ville, pays (full : adresse complète)."}>
+                {#snippet children({ describedby })}
+                  <AddressInput id="ds-address" bind:value={address} {describedby} onpick={(a) => (addressPlace = a.place)} />
                 {/snippet}
               </Field>
               <Field id="ds-discount" label="Ristourne" optional>
