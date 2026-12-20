@@ -29,7 +29,7 @@ export type RefField = {
   /** Nettoie une saisie non vide avant l'enregistrement ; `null` la refuse, avec `invalid` comme message. */
   normalize?: (value: string) => string | null;
   invalid?: string;
-  /** Champ `address` : autres champs remplis par la suggestion choisie (valeurs vides ignorées). */
+  /** Champ `address` : autres champs remplacés par ceux de la suggestion choisie (vidés s'il ne les a pas). */
   fill?: (address: AddressSuggestion) => Record<string, string>;
 };
 

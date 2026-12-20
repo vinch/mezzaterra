@@ -140,9 +140,7 @@
 
   /** Suggestion d'adresse choisie : remplit les champs liés (code postal, ville, pays). */
   function fill(f: RefField, address: AddressSuggestion) {
-    for (const [key, value] of Object.entries(f.fill?.(address) ?? {})) {
-      if (value) form[key] = value;
-    }
+    Object.assign(form, f.fill?.(address));
   }
 
   function toPayload(): Record<string, unknown> {
