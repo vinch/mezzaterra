@@ -200,7 +200,7 @@
             <div class="wide">
               <Field id="shop-pickup" label="Adresse de retrait" help="Affichée dans le panier pour le retrait (gratuit). Vide : vous la donnez en convenant du moment.">
                 {#snippet children({ describedby })}
-                  <input id="shop-pickup" class="ui-control" aria-describedby={describedby} bind:value={form.pickup_address} placeholder="Rue…, 7190 Écaussinnes" />
+                  <input id="shop-pickup" class="ui-control" aria-describedby={describedby} bind:value={form.pickup_address} />
                 {/snippet}
               </Field>
             </div>
