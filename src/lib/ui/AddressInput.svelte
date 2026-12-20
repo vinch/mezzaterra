@@ -38,21 +38,24 @@
   function cancel() {
     clearTimeout(timer);
     controller?.abort();
+    loading = false;
   }
 
   $effect(() => cancel);
 
   async function search() {
-    controller = new AbortController();
+    const current = (controller = new AbortController());
     loading = true;
+    let found: AddressSuggestion[] = [];
     try {
-      results = await searchAddresses(value, controller.signal);
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return;
-      results = [];
-    } finally {
-      loading = false;
+      found = await searchAddresses(value, current.signal);
+    } catch {
+      /* Service indisponible : pas de suggestions, le champ reste libre. */
     }
+    /* Recherche annulée entre-temps (nouvelle frappe, choix, sortie du champ) : résultat ignoré. */
+    if (current.signal.aborted) return;
+    loading = false;
+    results = found;
     active = -1;
     open = results.length > 0 && document.activeElement === inputEl;
   }
