@@ -82,14 +82,15 @@ Un changement purement documentaire n’est pas concerné.
 `/simplify` (dont les retouches peuvent elles-mêmes introduire un bug), et de
 nouveau si la branche change beaucoup ensuite.
 
-Choisir le niveau selon ce que touche la branche :
+Elle ne se lance que si la branche touche ce dont un bug coûte cher (décision du
+27 décembre 2026) :
 
 - **`xhigh`** : migrations ou RLS Supabase (`supabase/migrations/`), stock
   (`stock_move`, vue `inventory`), ventes et facturation (statuts, totaux,
   `invoice_number`), commandes et transports, routes `src/routes/api/`
   (Resend, Turnstile), authentification et accès admin ;
-- **`high`** : le reste du code applicatif ;
-- rien : changement purement documentaire, ou CSS seule sans logique.
+- rien : le reste du code applicatif, que `/simplify` et `pnpm check` relisent
+  déjà, la documentation, la CSS.
 
 Pour une très grosse branche, proposer à l’utilisateur `/code-review ultra`
 (revue multi-agents dans le cloud, déclenchée et facturée par lui).
