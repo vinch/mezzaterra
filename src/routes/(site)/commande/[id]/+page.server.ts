@@ -30,8 +30,8 @@ export const load: PageServerLoad = async ({ params }) => {
       id: params.id,
       total: toNumber(data.total),
       state: cancelled ? "cancelled" : status === "expired" ? "expired" : settled ? "paid" : status === "placed" ? "to_pay" : "confirming",
-      /* Remise au client : plus de retrait ni de livraison à convenir. */
-      handedOver: sale?.status === "delivered" || sale?.status === "closed",
+      /* « Clôturée » ne dit pas si les bouteilles sont remises (facture imprimée avant la livraison). */
+      handover: sale?.status === "delivered" ? "done" : sale?.status === "closed" ? "unknown" : "to_arrange",
       online: status !== "placed",
     },
   };

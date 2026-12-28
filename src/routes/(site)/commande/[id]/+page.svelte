@@ -48,8 +48,10 @@
         </p>
       {/if}
       <p>
-        {#if order.handedOver}
+        {#if order.handover === "done"}
           Elle vous a été remise.
+        {:else if order.handover === "unknown"}
+          {order.fulfilment === "delivery" ? `Livraison à ${order.zip_code} ${order.city}.` : "Retrait sur place."}
         {:else if order.fulfilment === "delivery"}
           Nous vous livrons à {order.zip_code} {order.city} et vous appelons pour convenir du moment.
         {:else}
