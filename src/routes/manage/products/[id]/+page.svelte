@@ -29,6 +29,7 @@
   } from "#lib/ui/icons.ts";
   import { KIND_ICONS } from "#lib/ui/kindIcons.ts";
   import { formatEUR } from "#lib/format.ts";
+  import { deleteErrorText } from "#lib/stock.ts";
   import { errorMessage, latestOnly } from "#lib/async.ts";
   import {
     appellationText,
@@ -244,7 +245,7 @@
   async function deleteLot(lot: Lot) {
     const { error: deleteError } = await supabase.from("lot").delete().eq("id", lot.id);
     if (deleteError) {
-      error = deleteError.message;
+      error = deleteErrorText(deleteError, kind.thisLot);
       return;
     }
     lots = lots.filter((v) => v.id !== lot.id);

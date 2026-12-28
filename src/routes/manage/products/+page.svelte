@@ -44,6 +44,7 @@
   import { isDiscontinued } from "#lib/products.ts";
   import { DEFAULT_KIND, kindCount, kindFromUrl, kindInfo, kindListHref, kindOf, kindTabItems, PRODUCT_KIND_OPTIONS, type ProductKind } from "#lib/productKinds.ts";
   import { fetchStockMap, fetchProductTypes } from "#lib/manageData.ts";
+  import { deleteErrorText } from "#lib/stock.ts";
   import { errorMessage } from "#lib/async.ts";
 
   /** Produit de la liste, avec ses lots du plus ancien au plus récent (triés au chargement). */
@@ -217,7 +218,7 @@
       .eq("id", id);
 
     if (deleteError) {
-      error = deleteError.message;
+      error = deleteErrorText(deleteError, kindInfo(deleteTarget).thisLabel);
       return;
     }
 
