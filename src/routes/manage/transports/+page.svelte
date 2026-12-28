@@ -398,7 +398,7 @@
 {/snippet}
 
 <!-- Association de commandes -->
-<Modal open={selectedTransport != null} title="Associer des commandes au transport" onclose={closeOrdersModal}>
+<Modal open={selectedTransport != null} title="Associer des commandes au transport" closeOnBackdrop={false} onclose={closeOrdersModal}>
   {#if error}
     <div class="error-message" role="alert">{error}</div>
   {/if}
