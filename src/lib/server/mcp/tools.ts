@@ -10,9 +10,10 @@ import { escapeLike, fetchAllRows, NEW_ROW } from "#lib/supabase.ts";
 import { customerDisplayLabel, lastNameLike, namesakes, phoneKey } from "#lib/customerDisplay.ts";
 import { formatDate, formatEUR } from "#lib/format.ts";
 import { errorMessage } from "#lib/async.ts";
+import { tastingTitle } from "#lib/publicData.ts";
 import { bottlesLabel, signedQuantity, stockReasonLabel } from "#lib/stock.ts";
 import { MANUAL_STOCK_REASONS, MCP_TOOLS, REPEAT_MINUTES, UNDO_HOURS, type McpToolName } from "#lib/mcp.ts";
-import { fuzzySearch, missingYears } from "./match";
+import { fuzzySearch } from "./match";
 
 /**
  * Outils du serveur MCP Mezzaterra, pour les admins qui gèrent à la voix (Claude, ChatGPT) : retrouver un
@@ -51,6 +52,22 @@ const LOT_SELECT = `id, price, discontinued_at, ${lotLabelSelect("product_type (
 /** Ce que find_products compare à la recherche : libellé, appellation (masquée par un nom de cuvée), robe et type. */
 function lotSearchText(lot: LotRow): string {
   return [lotLabel(lot), appellationText(lot.product?.appellation), productTypeLabel(lot.product?.product_type), kindInfo(lot.product).label].join(" ");
+}
+
+function lotYear(lot: LotRow): number {
+  return lot.year ?? lot.production_year;
+}
+
+/**
+ * Années demandées (« 2023 », ou « 23 » si un lot est de 2023) qu'aucun résultat n'a : fuzzySearch rend
+ * alors les autres années du même vin, ce qu'il faut dire.
+ */
+function missingYears(query: string, found: LotRow[], lots: LotRow[]): number[] {
+  const has = (list: LotRow[], year: number) => list.some((l) => lotYear(l) === year);
+  return (query.match(/\b(19|20)?\d\d\b/g) ?? [])
+    .filter((n) => n.length === 4 || has(lots, 2000 + Number(n)))
+    .map((n) => (n.length === 4 ? Number(n) : 2000 + Number(n)))
+    .filter((year) => !has(found, year));
 }
 
 /** Au plus `max` résultats : « 15 lots sur 27 » quand la liste est coupée, pour que Claude fasse préciser (`hint`). */
@@ -196,10 +213,10 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       if (found.length) {
         const { items, heading } = shown(found, 15, "lot(s)", "l'année, le producteur ou le nom");
         const list = `${heading} pour « ${query} » :\n${lotList(items, stock)}`;
-        const missing = missingYears(found, query, lotSearchText);
+        const missing = missingYears(query, found, lots);
         if (!missing.length) return text(list);
         /* L'année demandée existe peut-être parmi les lots « plus disponible », écartés plus haut. */
-        const gone = fuzzySearch(lots, query, lotSearchText).filter((l) => !candidates.includes(l) && !missingYears([l], query, lotSearchText).length);
+        const gone = fuzzySearch(lots, query, lotSearchText).filter((l) => isDiscontinued(l) && missing.includes(lotYear(l)));
         return text(
           [
             `Attention : aucun lot ${include_unavailable ? "" : "disponible "}pour l'année ${missing.join(", ")}. Dis-le, et demande si une autre année convient avant d'écrire.`,
@@ -442,7 +459,7 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
           `Vente créée (en attente) pour ${customerDisplayLabel(customer)} :`,
           ...lines.map((l) => `- ${l.quantity} × ${lotLabel(l.lot)} à ${formatEUR(l.price)}`),
           `Total : ${formatEUR(total)}${payment_method ? ` · ${paymentMethodLabel(payment_method)}` : ""}.`,
-          ...(tasting ? [`Rattachée à la dégustation « ${tasting.name || "sans nom"} » du ${formatDate(day)}.`] : []),
+          ...(tasting ? [`Rattachée à la dégustation « ${tastingTitle(tasting)} » du ${formatDate(day)}.`] : []),
           ...(tastings.length > 1 ? [`Plusieurs dégustations le ${formatDate(day)} : à rattacher à la bonne dans la gestion.`] : []),
           `À passer en « Payée » dans la gestion (${origin}/manage/sales) : le stock sortira et la facture sera numérotée. sale_id: ${saleId}`,
         ].join("\n"),
