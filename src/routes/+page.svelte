@@ -183,6 +183,7 @@
           bind:value={email}
           placeholder="Votre email"
           autocomplete="email"
+          readonly={status !== "idle"}
           aria-label="Votre email"
           required
         />

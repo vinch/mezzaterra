@@ -21,12 +21,13 @@
     return new Promise((resolve, reject) => {
       const existing = document.querySelector<HTMLScriptElement>("script[data-turnstile]");
       const script = existing ?? document.createElement("script");
-      script.addEventListener("load", () => resolve(), { once: true });
-      /* Balise en échec retirée : le prochain widget la recharge, au lieu d'attendre celle-ci pour rien. */
+      /* Balise en échec, ou vidée par un bloqueur, retirée : le prochain widget la recharge, au lieu de
+         l'attendre pour rien. */
       const failed = () => {
         script.remove();
         reject();
       };
+      script.addEventListener("load", () => (turnstile() ? resolve() : failed()), { once: true });
       script.addEventListener("error", failed, { once: true });
       if (!existing) {
         script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
@@ -50,7 +51,7 @@
     onloaderror?: () => void;
     /** Défi réussi, `token` rempli. */
     ontoken?: () => void;
-    /** Défi en échec (Cloudflare réessaie tout seul). */
+    /** Défi en échec, ou navigateur refusé par Cloudflare. */
     onfail?: () => void;
     /** N'apparaît que si Cloudflare demande une action au visiteur. */
     discreet?: boolean;
@@ -84,12 +85,15 @@
       },
       "before-interactive-callback": () => (asking = true),
       "expired-callback": () => (token = ""),
-      "error-callback": () => {
-        token = "";
-        onfail?.();
-      },
+      "error-callback": failed,
+      "unsupported-callback": failed,
     });
   });
+
+  function failed() {
+    token = "";
+    onfail?.();
+  }
 
   onDestroy(() => {
     if (id && typeof window !== "undefined") turnstile()?.remove(id);
