@@ -131,19 +131,43 @@ export async function fetchSeats(tastingId: string): Promise<SeatInfo | null> {
   }
 }
 
-/** Dégustation + lots dans l'ordre de passage. */
-export async function fetchTastingWithLots(tastingId: string, opts: { reveal?: (date: string) => boolean } = {}) {
-  const fetchLinks = () =>
-    supabase
-      .from("tasting_lot")
-      .select(`order, lot ( ${LOT_PUBLIC_SELECT} )`)
-      .eq("tasting_id", tastingId)
-      .order("order");
+/**
+ * Colonnes d'une dégustation lisibles par les visiteurs : sans les notes internes ni le lieu (un repère
+ * interne). `anon` n'a de droit que sur elles (migration 20261228135000) : un `select("*")` du site sur
+ * `tasting` échoue. Une nouvelle colonne publique s'ajoute aux deux endroits.
+ */
+export const TASTING_PUBLIC_COLUMNS =
+  "id, name, date, start_time, price, capacity, description, is_private, live_position" as const;
 
+/** Requête des lots d'une dégustation, dans l'ordre de passage. */
+const tastingLots = (tastingId: string) =>
+  supabase
+    .from("tasting_lot")
+    .select(`order, lot ( ${LOT_PUBLIC_SELECT} )`)
+    .eq("tasting_id", tastingId)
+    .order("order");
+
+const lotsOf = (links: any[] | null): any[] => (links || []).map((l) => l.lot).filter(Boolean);
+
+/** Déroulé à jour d'une dégustation déjà affichée ; null si la lecture échoue (on garde alors l'ancien). */
+export async function fetchTastingLots(tastingId: string): Promise<any[] | null> {
+  try {
+    const { data, error } = await tastingLots(tastingId);
+    return error ? null : lotsOf(data);
+  } catch {
+    return null;
+  }
+}
+
+/** Dégustation + lots dans l'ordre de passage. `internal` (gestion) : avec les colonnes cachées aux visiteurs. */
+export async function fetchTastingWithLots(
+  tastingId: string,
+  opts: { reveal?: (date: string) => boolean; internal?: boolean } = {},
+) {
   /* Sans condition de dévoilement, les lots se lisent en même temps que la dégustation. */
   const [{ data: tasting, error }, eagerLinks] = await Promise.all([
-    supabase.from("tasting").select("*").eq("id", tastingId).maybeSingle(),
-    opts.reveal ? null : fetchLinks(),
+    (opts.internal ? supabase.from("tasting").select("*") : supabase.from("tasting").select(TASTING_PUBLIC_COLUMNS)).eq("id", tastingId).maybeSingle(),
+    opts.reveal ? null : tastingLots(tastingId),
   ]);
 
   if (error) return { tasting: null, lots: [] as any[], error: error.message };
@@ -156,15 +180,11 @@ export async function fetchTastingWithLots(tastingId: string, opts: { reveal?: (
     return { tasting, lots: [] as any[], hiddenCount: hiddenProducts.length, hiddenProducts, error: null };
   }
 
-  const { data: links, error: linksError } = eagerLinks ?? (await fetchLinks());
+  const { data: links, error: linksError } = eagerLinks ?? (await tastingLots(tastingId));
 
   if (linksError) console.error("Erreur chargement des produits :", linksError);
 
-  const lots = ((links || []) as any[])
-    .map((l) => l.lot)
-    .filter(Boolean);
-
-  return { tasting, lots, hiddenCount: 0, error: null };
+  return { tasting, lots: lotsOf(links), hiddenCount: 0, error: null };
 }
 
 /** Chargeur des pages publiques d'une dégustation : 404 pour une adresse fantaisiste ou une dégustation absente. */
