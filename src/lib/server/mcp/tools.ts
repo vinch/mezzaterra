@@ -12,7 +12,7 @@ import { formatDate, formatEUR } from "#lib/format.ts";
 import { errorMessage } from "#lib/async.ts";
 import { bottlesLabel, signedQuantity, stockReasonLabel } from "#lib/stock.ts";
 import { MANUAL_STOCK_REASONS, MCP_TOOLS, REPEAT_MINUTES, UNDO_HOURS, type McpToolName } from "#lib/mcp.ts";
-import { fuzzySearch } from "./match";
+import { fuzzySearch, missingYears } from "./match";
 
 /**
  * Outils du serveur MCP Mezzaterra, pour les admins qui gèrent à la voix (Claude, ChatGPT) : retrouver un
@@ -195,7 +195,18 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       const found = fuzzySearch(candidates, query, lotSearchText);
       if (found.length) {
         const { items, heading } = shown(found, 15, "lot(s)", "l'année, le producteur ou le nom");
-        return text(`${heading} pour « ${query} » :\n${lotList(items, stock)}`);
+        const list = `${heading} pour « ${query} » :\n${lotList(items, stock)}`;
+        const missing = missingYears(found, query, lotSearchText);
+        if (!missing.length) return text(list);
+        /* L'année demandée existe peut-être parmi les lots « plus disponible », écartés plus haut. */
+        const gone = fuzzySearch(lots, query, lotSearchText).filter((l) => !candidates.includes(l) && !missingYears([l], query, lotSearchText).length);
+        return text(
+          [
+            `Attention : aucun lot ${include_unavailable ? "" : "disponible "}pour l'année ${missing.join(", ")}. Dis-le, et demande si une autre année convient avant d'écrire.`,
+            ...(gone.length ? [`Marqué « plus disponible » :\n${lotList(gone, stock)}`] : []),
+            `Autres années, ${list}`,
+          ].join("\n"),
+        );
       }
       const inStock = candidates.filter((l) => (stock.get(l.id) ?? 0) > 0);
       return text(`Aucun lot ne ressemble à « ${query} ». Lots en stock :\n${lotList(inStock, stock) || "(aucun)"}`);
@@ -415,9 +426,13 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
           `Pas créée : une vente de ${formatEUR(total)} pour ${customerDisplayLabel(customer)} a été créée il y a moins de ${REPEAT_MINUTES} min (sale_id: ${repeated.id}). S'il s'agit bien d'une seconde vente, rappelle avec confirm_repeat: true.`,
         );
       }
+      /* Même règle que la page Ventes : rattachée à la dégustation du jour s'il n'y en a qu'une. */
+      const { data: tastings, error: tastingError } = await db.from("tasting").select("id, name").eq("date", day).limit(2);
+      if (tastingError) return failure(`Vente non créée, dégustations du jour illisibles : ${tastingError.message}`);
+      const tasting = tastings.length === 1 ? tastings[0] : null;
       const { data: saleId, error } = await db.rpc("save_sale", {
         p_sale_id: NEW_ROW,
-        p_sale: { date: day, customer_id, total_price: total, note: clean(note), payment_method: payment_method ?? null },
+        p_sale: { date: day, customer_id, total_price: total, note: clean(note), payment_method: payment_method ?? null, tasting_id: tasting?.id ?? null },
         p_items: lines.map(({ lot_id, quantity, price }) => ({ lot_id, quantity, price })),
       });
       if (error || !saleId) return failure(error?.message || "Vente non créée");
@@ -427,6 +442,8 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
           `Vente créée (en attente) pour ${customerDisplayLabel(customer)} :`,
           ...lines.map((l) => `- ${l.quantity} × ${lotLabel(l.lot)} à ${formatEUR(l.price)}`),
           `Total : ${formatEUR(total)}${payment_method ? ` · ${paymentMethodLabel(payment_method)}` : ""}.`,
+          ...(tasting ? [`Rattachée à la dégustation « ${tasting.name || "sans nom"} » du ${formatDate(day)}.`] : []),
+          ...(tastings.length > 1 ? [`Plusieurs dégustations le ${formatDate(day)} : à rattacher à la bonne dans la gestion.`] : []),
           `À passer en « Payée » dans la gestion (${origin}/manage/sales) : le stock sortira et la facture sera numérotée. sale_id: ${saleId}`,
         ].join("\n"),
       );
