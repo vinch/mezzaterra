@@ -1,6 +1,7 @@
 -- Réassort : la commande fournisseur créée n'a plus de note. « Réassort préparé depuis le tableau de bord »
 -- s'imprimait sur le bon de commande envoyé au fournisseur. Les commandes déjà créées gardent la leur, que
--- le bon de commande n'imprime plus (src/lib/pdf/purchaseOrderPdf.ts). Seule la note change ici.
+-- le bon de commande n'imprime plus (src/lib/pdf/purchaseOrderPdf.ts).
+-- Et des bouteilles offertes (ligne à 0 €) ne reçoivent plus le réassort : il fait sa propre ligne, à son prix.
 
 CREATE OR REPLACE FUNCTION "public"."add_to_supplier_order"("p_supplier_id" "uuid", "p_lot_id" "uuid", "p_quantity" integer, "p_price" numeric) RETURNS TABLE("order_id" "uuid", "created" boolean)
     LANGUAGE "plpgsql"
@@ -31,7 +32,7 @@ BEGIN
   UPDATE order_item SET quantity = quantity + p_quantity
   WHERE id = (
     SELECT oi.id FROM order_item oi
-    WHERE oi.order_id = v_order AND oi.lot_id = p_lot_id
+    WHERE oi.order_id = v_order AND oi.lot_id = p_lot_id AND (oi.price > 0 OR p_price = 0)
     ORDER BY oi.created_at
     LIMIT 1
   );

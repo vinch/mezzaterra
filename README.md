@@ -235,7 +235,8 @@ payée puis livrée (facture déjà numérotée). Indépendante du code, à appl
 
 `20261228122000_reorder_order_note.sql` : la commande fournisseur créée par un réassort n'a plus de note
 (elle s'imprimait sur le bon de commande). Les commandes existantes ne changent pas ; le bon de commande
-n'imprime plus cette note. Indépendante du code, à appliquer avant de le déployer.
+n'imprime plus cette note. Un réassort ne s'ajoute plus à une ligne de bouteilles offertes (0 €) : il fait
+sa propre ligne, à son prix. Indépendante du code, à appliquer avant de le déployer.
 
 ```sh
 supabase link --project-ref wmerreifcpttrhxwmkmn

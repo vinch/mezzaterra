@@ -40,7 +40,8 @@ export async function addToNextSupplierOrder(
   if (!supplier) {
     throw new Error("Aucune commande précédente pour ce produit : créez la première depuis Commandes.");
   }
-  const price = supplier.lastPrice ?? fallbackPrice;
+  /* Dernière ligne à 0 € : des bouteilles offertes, pas le prix du réassort. */
+  const price = supplier.lastPrice || fallbackPrice;
 
   /* Commande « En attente » du fournisseur complétée (ou créée) en une transaction, total compris. */
   const { data, error } = await supabase.rpc("add_to_supplier_order", {
