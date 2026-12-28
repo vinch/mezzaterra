@@ -4,6 +4,9 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+	// Navigateurs visés par Vite 7, gardés tels quels : par défaut, Vite 8 écrit les règles responsive
+	// (`@media (width<=…)`) dans une syntaxe ignorée par les iPhone d'avant iOS 16.4.
+	build: { target: ['chrome107', 'edge107', 'firefox104', 'safari16'] },
 	plugins: [
 		sveltekit({
 			// Consult https://svelte.dev/docs/kit/integrations
