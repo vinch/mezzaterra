@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { errorMessage } from "#lib/async.ts";
+  import { errorMessage, latestOnly } from "#lib/async.ts";
   import { fetchAllRows, supabase } from "#lib/supabase.ts";
   import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
   import Spinner from "#lib/ui/Spinner.svelte";
@@ -13,6 +13,16 @@
   import { formatEUR } from "#lib/format.ts";
   import { isValidEmail } from "#lib/contact.ts";
   import { isPrivateTasting, tastingTitle } from "#lib/publicData.ts";
+  import {
+    NotSentError,
+    campaignKey,
+    planCampaign,
+    readCampaignLog,
+    sendCampaign,
+    type CampaignMessage,
+    type CampaignReport,
+    type CampaignRequest,
+  } from "#lib/campaign.ts";
   import { FLYER_HEIGHT, FLYER_WIDTH, drawTastingFlyer, loadFlyerAssets } from "#lib/tastingFlyer.ts";
 
   type Recipient = { email: string; source: string };
@@ -26,7 +36,8 @@
   let unsubscribed = $state.raw<Set<string>>(new Set());
   let customers = $state<{ email: string; first_name: string }[]>([]);
   let tastings = $state<any[]>([]);
-  let registrations = $state<{ email: string; status: string }[]>([]);
+  /** Emails de ceux qui viennent à la dégustation choisie ; null tant qu'ils ne sont pas lus. */
+  let attendees = $state.raw<string[] | null>(null);
 
   let useSubscribers = $state(true);
   let useCustomers = $state(true);
@@ -40,9 +51,17 @@
   let attachFlyer = $state(true);
 
   let sending = $state(false);
+  let sendingTotal = $state(0);
   let confirmOpen = $state(false);
-  let result = $state("");
+  let report = $state.raw<CampaignReport | null>(null);
   let copied = $state("");
+
+  async function fetchUnsubscribed(): Promise<Set<string>> {
+    const rows = await fetchAllRows<{ email: string }>((a, b) =>
+      supabase.from("email_recipient").select("email").not("unsubscribed_at", "is", null).order("email").range(a, b),
+    );
+    return new Set(rows.map((r) => r.email));
+  }
 
   onMount(async () => {
     try {
@@ -51,9 +70,7 @@
         fetchAllRows<{ email: string }>((a, b) =>
           supabase.from("email_subscriber").select("email").order("created_at", { ascending: false }).order("id").range(a, b),
         ),
-        fetchAllRows<{ email: string }>((a, b) =>
-          supabase.from("email_recipient").select("email").not("unsubscribed_at", "is", null).order("email").range(a, b),
-        ),
+        fetchUnsubscribed(),
         fetchAllRows<{ email: string | null; first_name: string | null }>((a, b) =>
           supabase.from("customer").select("email, first_name").not("email", "is", null).order("id").range(a, b),
         ),
@@ -63,7 +80,7 @@
           .catch(() => ({ enabled: false })),
       ]);
       subscribers = subs;
-      unsubscribed = new Set(unsub.map((r) => r.email));
+      unsubscribed = unsub;
       customers = cust.filter((c) => c.email) as any[];
       tastings = tast.data || [];
       sendEnabled = Boolean(status?.enabled);
@@ -79,9 +96,28 @@
     }
   });
 
-  async function loadRegistrations(id: string) {
-    const { data } = await supabase.from("tasting_registration").select("email, status").eq("tasting_id", id);
-    registrations = (data || []).filter((r) => r.status !== "cancelled");
+  /* Dégustation changée pendant un chargement : seule la réponse de la dernière compte. */
+  const latestAttendees = latestOnly((e) => (error = `Participants illisibles : ${errorMessage(e)}`));
+
+  /** Ceux qui viennent : inscrits confirmés (pas la liste d'attente) et participants ajoutés à la main. */
+  async function loadAttendees(id: string) {
+    attendees = null;
+    error = "";
+    const emails = await latestAttendees.run(async () => {
+      const [registrations, participants] = await Promise.all([
+        supabase.from("tasting_registration").select("email, customer_id").eq("tasting_id", id).eq("status", "confirmed"),
+        supabase.from("tasting_customer").select("customer_id, customer ( email )").eq("tasting_id", id),
+      ]);
+      const failed = registrations.error ?? participants.error;
+      if (failed) throw new Error(failed.message);
+      /* Un inscrit est aussi participant : une seule adresse pour lui, celle de sa réservation. */
+      const booked = new Set((registrations.data ?? []).map((r) => r.customer_id));
+      return [
+        ...(registrations.data ?? []).map((r) => r.email),
+        ...(participants.data ?? []).filter((p) => !booked.has(p.customer_id)).map((p) => p.customer?.email ?? ""),
+      ];
+    });
+    if (emails) attendees = emails;
   }
 
   function tastingUrl(t: any, hash = ""): string {
@@ -141,45 +177,98 @@
   /** Appelée après confirmation via le ConfirmDialog. */
   async function send() {
     if (!canSend) return;
+    const audience = recipients.map((r) => r.email);
+    const current = campaign;
     sending = true;
-    result = "";
+    sendingTotal = plan.total;
+    report = null;
     error = "";
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const content = attachFlyer && template !== "free" ? await flyerBase64() : null;
-      const res = await fetch("/api/campaign", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session?.access_token ?? ""}`,
-        },
-        body: JSON.stringify({
-          subject,
-          text: message,
-          emails: recipients.map((r) => r.email),
-          attachment: content ? { filename: "degustation-mezzaterra.png", content } : null,
-        }),
+      /* Un seul envoi à la fois : deux onglets se partageraient mal le carnet des adresses servies. */
+      await navigator.locks.request("mz-campaign", { ifAvailable: true }, async (lock) => {
+        if (!lock) throw new Error("Un envoi est déjà en cours dans un autre onglet.");
+        const content = current.withFlyer ? await flyerBase64() : null;
+        if (current.withFlyer && !content) throw new Error("Visuel de la soirée impossible à générer.");
+        const attachment = content ? { filename: "degustation-mezzaterra.png", content } : null;
+        await sendCampaign(
+          readCampaignLog(campaignKey(current)),
+          audience,
+          current.withFlyer,
+          (request) => postCampaign({ ...request, subject: current.subject, text: current.text, attachment }),
+          (r) => {
+            report = structuredClone(r);
+            unsubscribed = new Set([...unsubscribed, ...r.unsubscribed]);
+          },
+        );
       });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(out?.message || `Erreur ${res.status}`);
-      result = `${out.sent} email${out.sent > 1 ? "s" : ""} envoyé${out.sent > 1 ? "s" : ""}${out.failed ? ` — ${out.failed} échec(s)` : ""}${out.skipped ? ` — ${out.skipped} désinscrit${out.skipped > 1 ? "s" : ""} exclu${out.skipped > 1 ? "s" : ""}` : ""}.`;
     } catch (e) {
-      error = errorMessage(e);
+      error = `Envoi interrompu : ${errorMessage(e)}`;
     } finally {
       sending = false;
+      logRead += 1;
+    }
+  }
+
+  async function postCampaign(body: CampaignRequest & { subject: string; text: string; attachment: unknown }) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const res = await fetch("/api/campaign", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session?.access_token ?? ""}`,
+      },
+      body: JSON.stringify(body),
+    }).catch(() => null);
+    if (!res) throw new Error("connexion perdue, le dernier lot est peut-être parti.");
+    if (res.ok) return res.json();
+    const out = await res.json().catch(() => null);
+    const message = out?.message || `erreur ${res.status}`;
+    /* 4xx : refusé par le serveur avant tout envoi. Au-delà, on ne sait pas. */
+    throw res.status < 500 ? new NotSentError(message) : new Error(message);
+  }
+
+  /** Relit les désinscrits au moment du clic : hors envoi direct, rien d'autre ne les écarte. */
+  async function freshAddresses(): Promise<string[]> {
+    unsubscribed = await fetchUnsubscribed();
+    return recipients.map((r) => r.email);
+  }
+
+  async function copyAddresses() {
+    error = "";
+    try {
+      /* Promesse donnée au presse-papiers : Safari refuse une copie faite après une attente. */
+      const text = freshAddresses().then((emails) => new Blob([emails.join(", ")], { type: "text/plain" }));
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
+      showCopied("emails");
+    } catch (e) {
+      error = `Adresses non copiées : ${errorMessage(e)}`;
+    }
+  }
+
+  async function openMailbox() {
+    error = "";
+    try {
+      await freshAddresses();
+      window.location.href = mailtoHref;
+    } catch (e) {
+      error = `Désinscrits illisibles, messagerie non ouverte : ${errorMessage(e)}`;
     }
   }
 
   async function copy(text: string, what: string) {
     await navigator.clipboard.writeText(text);
+    showCopied(what);
+  }
+
+  function showCopied(what: string) {
     copied = what;
     setTimeout(() => (copied = ""), 1800);
   }
 
   $effect.pre(() => {
-    if (useRegistrants && registrantTastingId) untrack(() => void loadRegistrations(registrantTastingId));
+    if (useRegistrants && registrantTastingId) untrack(() => void loadAttendees(registrantTastingId));
   });
   /** Destinataires dédoublonnés, désinscrits exclus ; `excluded` compte ceux qu'on a retirés. */
   let audience = $derived.by(() => {
@@ -193,12 +282,36 @@
     };
     if (useSubscribers) for (const s of subscribers) add(s.email, "Newsletter");
     if (useCustomers) for (const c of customers) add(c.email, "Client");
-    if (useRegistrants) for (const r of registrations) add(r.email, "Inscrit");
+    if (useRegistrants) for (const e of attendees ?? []) add(e, "Participant");
     return { recipients: [...map.values()], excluded: excluded.size };
   });
   let recipients = $derived(audience.recipients);
   let recipientsLabel = $derived(`${recipients.length} destinataire${recipients.length > 1 ? "s" : ""}`);
-  let canSend = $derived(!!subject.trim() && !!message.trim() && recipients.length > 0);
+  let campaign = $derived<CampaignMessage>({
+    subject,
+    text: message,
+    withFlyer: attachFlyer && template !== "free" && tastings.some((t) => t.id === tastingId),
+  });
+  /** Incrémenté après un envoi : le carnet des adresses servies est à relire. */
+  let logRead = $state(0);
+  let plan = $derived.by(() => {
+    void logRead;
+    return planCampaign(readCampaignLog(campaignKey(campaign)), recipients.map((r) => r.email), campaign.withFlyer);
+  });
+  let toSendLabel = $derived(`${plan.total} destinataire${plan.total > 1 ? "s" : ""}`);
+  let audienceReady = $derived(!useRegistrants || !!attendees);
+  let canSend = $derived(!!subject.trim() && !!message.trim() && plan.total > 0 && audienceReady);
+
+  const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+  function reportText(r: CampaignReport): string {
+    const parts = [plural(r.sent, "email envoyé", "emails envoyés")];
+    if (r.unsubscribed.length) parts.push(plural(r.unsubscribed.length, "désinscrit exclu", "désinscrits exclus"));
+    return `${parts.join(" — ")}.`;
+  }
+  /** « a@…, b@… et 98 autres » */
+  function addressList(emails: string[]): string {
+    return emails.length > 4 ? `${emails.slice(0, 3).join(", ")} et ${emails.length - 3} autres` : emails.join(", ");
+  }
   let mailtoHref = $derived(`mailto:?bcc=${encodeURIComponent(recipients.map((r) => r.email).join(","))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`);
   /* Les clients mail tronquent les URLs trop longues : au-delà, on propose seulement la copie. */
   let mailtoUsable = $derived(mailtoHref.length < 8000);
@@ -213,14 +326,28 @@
     <Spinner />
   {:else}
     {#if error}<div class="error-message" role="alert">{error}</div>{/if}
-    {#if result}<div class="success-message">{result}</div>{/if}
+    {#if report}
+      <div class="success-message" role="status">{reportText(report)}</div>
+      {#if report.failures.length || report.uncertain.length}
+        <div class="warning-message" role="alert">
+          <ul class="failures">
+            {#each report.failures as f}
+              <li><strong>Pas envoyé</strong> à {addressList(f.emails)} : {f.reason}.</li>
+            {/each}
+            {#each report.uncertain as f}
+              <li><strong>Peut-être envoyé</strong> à {addressList(f.emails)} : {f.reason}.</li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+    {/if}
 
     <div class="layout">
       <Card title="1. Message">
         <div class="stack">
           <div class="templates" role="radiogroup" aria-label="Modèle">
             <label class="ui-chip"><input type="radio" bind:group={template} value="invite" onchange={applyTemplate} /> Invitation</label>
-            <label class="ui-chip"><input type="radio" bind:group={template} value="reminder" onchange={applyTemplate} /> Rappel aux inscrits</label>
+            <label class="ui-chip"><input type="radio" bind:group={template} value="reminder" onchange={applyTemplate} /> Rappel aux participants</label>
             <label class="ui-chip"><input type="radio" bind:group={template} value="free" onchange={applyTemplate} /> Message libre</label>
           </div>
 
@@ -252,14 +379,15 @@
         <div class="stack">
           <label class="checkbox-label"><input type="checkbox" bind:checked={useSubscribers} /> Abonnés newsletter <span class="t-muted">({subscribers.length})</span></label>
           <label class="checkbox-label"><input type="checkbox" bind:checked={useCustomers} /> Clients avec email <span class="t-muted">({customers.length})</span></label>
-          <label class="checkbox-label"><input type="checkbox" bind:checked={useRegistrants} /> Inscrits à une dégustation</label>
+          <label class="checkbox-label"><input type="checkbox" bind:checked={useRegistrants} /> Participants à une dégustation</label>
           {#if useRegistrants}
             <div class="indent">
-              <Select bind:value={registrantTastingId} ariaLabel="Dégustation des inscrits">
+              <Select bind:value={registrantTastingId} ariaLabel="Dégustation des participants">
                 {#each tastings as t}
                   <option value={t.id}>{tastingTitle(t)} — {formatDateLong(t.date)}</option>
                 {/each}
               </Select>
+              <p class="t-caption flush">Inscrits confirmés et participants ajoutés à la main, sans la liste d’attente.</p>
             </div>
           {/if}
           <p class="t-caption flush">
@@ -279,8 +407,23 @@
           <h3 class="t-card-title send-title">3. Envoi</h3>
           {#if sendEnabled}
             <Button variant="primary" size="lg" block disabled={sending || !canSend} onclick={() => (confirmOpen = true)}>
-              {sending ? "Envoi en cours…" : `Envoyer à ${recipientsLabel}`}
+              {sending ? "Envoi en cours…" : `Envoyer à ${toSendLabel}`}
             </Button>
+            {#if plan.served}
+              <p class="t-caption flush">
+                {plural(plan.served, "destinataire a déjà reçu", "destinataires ont déjà reçu")} exactement ce message : pas de second envoi.
+              </p>
+            {/if}
+            {#if plan.uncertain}
+              <p class="t-caption flush">
+                {plural(plan.uncertain, "destinataire l’a peut-être déjà reçu", "destinataires l’ont peut-être déjà reçu")} : relancer ne crée pas de doublon.
+              </p>
+            {/if}
+            {#if plan.stuck.length}
+              <p class="t-caption flush">
+                Peut-être déjà reçu, trop ancien pour relancer sans risque de doublon, à vérifier chez Resend : {addressList(plan.stuck)}.
+              </p>
+            {/if}
           {:else}
             <p class="warning-message">
               L’envoi direct n’est pas configuré. Ajoutez <code>RESEND_API_KEY</code> et <code>CAMPAIGN_FROM</code>
@@ -288,14 +431,14 @@
             </p>
           {/if}
           <div class="fallback">
-            <Button onclick={() => copy(recipients.map((r) => r.email).join(", "), "emails")}>
+            <Button onclick={copyAddresses} disabled={!recipients.length}>
               {copied === "emails" ? "Copié ✓" : "Copier les adresses"}
             </Button>
             <Button onclick={() => copy(message, "message")}>
               {copied === "message" ? "Copié ✓" : "Copier le message"}
             </Button>
             {#if mailtoUsable && recipients.length}
-              <Button href={mailtoHref}>Ouvrir ma messagerie (Cci)</Button>
+              <Button onclick={openMailbox}>Ouvrir ma messagerie (Cci)</Button>
             {/if}
           </div>
         </div>
@@ -307,7 +450,9 @@
 <ConfirmDialog
   bind:open={confirmOpen}
   title="Envoyer cette campagne ?"
-  message="« {subject} » sera envoyé à {recipientsLabel}."
+  message={sending
+    ? `Envoi en cours : ${report?.sent ?? 0} sur ${sendingTotal}. Gardez cette page ouverte.`
+    : `« ${subject} » sera envoyé à ${toSendLabel}.`}
   confirmLabel="Oui, envoyer"
   tone="primary"
   action={send}
@@ -356,6 +501,12 @@
     margin: 8px 0 0;
     padding-left: 18px;
     font-size: 13px;
+  }
+
+  .failures {
+    margin: 0;
+    padding-left: 18px;
+    overflow-wrap: anywhere;
   }
 
   .fallback {
