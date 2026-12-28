@@ -112,6 +112,7 @@
     const [, items] = loaded;
 
     editingOrder = order;
+    openedLines = linesKey(items);
     formData = {
       date: isoDateOnly(order.date),
       supplier_id: order.supplier_id || "",
@@ -126,6 +127,10 @@
     }));
     formOpen = true;
   }
+
+  /** Lignes de la commande à l'ouverture du formulaire, pour voir si elles ont changé depuis (réassort). */
+  let openedLines = "";
+  const linesKey = (items: any[]) => JSON.stringify(items.map((i) => [i.lot_id, i.quantity, toNumber(i.price), i.note ?? ""]).sort());
 
   /* Note comprise : les lignes reprises dans le formulaire la gardent à l'enregistrement. */
   const loadOrderItems = (orderId: string) => fetchLineItems("order", orderId, `${LINE_ITEMS_SELECT}, note`);
@@ -215,6 +220,8 @@
     saving = true;
     try {
       await saveForm();
+    } catch (e) {
+      error = errorMessage(e);
     } finally {
       saving = false;
       revealError("order-form");
@@ -236,6 +243,12 @@
       supplier_id: formData.supplier_id,
       note: formData.note || null,
     };
+
+    /* L'enregistrement remplace toutes les lignes : un réassort ajouté depuis l'ouverture serait effacé. */
+    if (editingOrder && linesKey(await loadOrderItems(editingOrder.id)) !== openedLines) {
+      error = "Les articles de cette commande ont changé depuis l’ouverture de la fenêtre (réassort, autre onglet). Fermez-la et rouvrez-la pour partir de la liste à jour.";
+      return;
+    }
 
     /* Commande et lignes enregistrées ensemble (fonction SQL save_order) : tout ou rien. */
     const { error: saveError } = await supabase.rpc("save_order", {

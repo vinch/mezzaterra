@@ -14,12 +14,14 @@ export async function lastSupplierFor(lotId: string): Promise<{
   supplierName: string;
   lastPrice: number | null;
 } | null> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("order_item")
     .select("price, created_at, order ( supplier_id, date, supplier ( name ) )")
     .eq("lot_id", lotId)
     .order("created_at", { ascending: false })
     .limit(1);
+  /* Lecture ratée : ne pas la prendre pour « aucune commande ». */
+  if (error) throw new Error(`Dernière commande illisible : ${error.message}`);
   const row = (data || [])[0] as any;
   if (!row?.order?.supplier_id) return null;
   return {
