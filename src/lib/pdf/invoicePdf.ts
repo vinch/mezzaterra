@@ -12,6 +12,14 @@ import {
 import { pdfFileSlug } from "./assets";
 import { downloadLineItemsPdf, pdfEur, type LineItemsPdf } from "./lineItemsPdf";
 
+/** Remise de la ligne, sous sa description : sans elle, quantité × prix ne donne pas le total affiché. */
+function discountLine(item: { discount: unknown; discount_type?: string | null }): string {
+  const discount = toNumber(item.discount);
+  if (discount <= 0) return "";
+  if (item.discount_type === "percent") return `\nRemise : –${discount} %`;
+  return item.discount_type === "amount" ? `\nRemise : –${pdfEur(discount)}` : "";
+}
+
 /** Facture PDF d'une vente ; attribue son numéro si elle n'en a pas encore. Lève une erreur lisible. */
 export async function downloadInvoicePdf(saleId: string): Promise<void> {
   const [{ data: sale, error: saleError }, { data: items, error: itemsError }] = await Promise.all([
@@ -38,7 +46,7 @@ export async function downloadInvoicePdf(saleId: string): Promise<void> {
   const c = sale.customer!;
   /* Mezzaterra est en franchise de TVA : aucune TVA sur la facture, particulier comme professionnel. */
   const rows = items.map((item) => ({
-    description: saleItemDescription(item),
+    description: saleItemDescription(item) + discountLine(item),
     values: [String(item.quantity), pdfEur(toNumber(item.price)), pdfEur(lineTotal(item))],
   }));
 
@@ -65,7 +73,7 @@ export async function downloadInvoicePdf(saleId: string): Promise<void> {
   if (sale.payment_method) {
     blocks.push({ gap: 10, lines: [{ text: `Mode de paiement : ${paymentMethodLabel(sale.payment_method)}` }] });
   }
-  if (sale.note) blocks.push({ gap: 15, lines: [{ text: `Note: ${sale.note}`, italic: true }] });
+  /* La note de la vente n'est pas imprimée : elle est « visible uniquement par vous ». */
 
   downloadLineItemsPdf({
     title: "FACTURE",

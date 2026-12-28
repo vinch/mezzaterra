@@ -1,5 +1,5 @@
 import { fetchAllRows, supabase } from "./supabase";
-import { addDaysIso, formatShortMonth, parseIsoDate, todayIso } from "./dates";
+import { addDaysIso, daysUntil, formatShortMonth, localIsoDate, todayIso } from "./dates";
 import { formatEUR, toNumber, toNumberOrNull } from "./format";
 import { fetchStockMap } from "./manageData";
 
@@ -26,7 +26,18 @@ export type SaleRow = {
   customer_id: string;
   /** Dégustation pendant laquelle la vente a été conclue. */
   tasting_id?: string | null;
+  invoice_number: string | null;
 };
+
+/** Vente comptée dans le CA mais pas encore payée : livrée, sans facture (numérotée au paiement). */
+export function isToCollect(sale: Pick<SaleRow, "status" | "invoice_number">): boolean {
+  return sale.status === "delivered" && !sale.invoice_number;
+}
+
+/** « dont 120,00 € à encaisser (livré, pas encore payé) » : mention sous un chiffre d'affaires. */
+export function toCollectLabel(amount: number): string {
+  return `dont ${formatEUR(amount)} à encaisser (livré, pas encore payé)`;
+}
 
 export type SaleItemRow = {
   id: string;
@@ -50,6 +61,7 @@ export type LotRow = {
   /** Transport par contenant (freightByLot), ajouté par loadDataset ; 0 sans transport enregistré. */
   freight: number;
   image_url: string | null;
+  created_at: string;
   discontinued_at?: string | null;
   product: any;
 };
@@ -88,7 +100,7 @@ function groupBy<T>(items: T[], key: (item: T) => string | null): Map<string, T[
 export async function loadDataset(): Promise<Dataset> {
   const [sales, items, lots, stock, transports] = await Promise.all([
     fetchAllRows<SaleRow>((a, b) =>
-      supabase.from("sale").select("id, date, status, total_price, customer_id, tasting_id").order("id").range(a, b),
+      supabase.from("sale").select("id, date, status, total_price, customer_id, tasting_id, invoice_number").order("id").range(a, b),
     ),
     fetchAllRows<SaleItemRow>((a, b) =>
       supabase
@@ -233,9 +245,9 @@ export type MarginSummary = {
   uncostedLots: number;
 };
 
-/** « 2 lots sans prix d'achat, hors marge » : mention sous un indicateur de marge. */
-export function uncostedLabel(n: number): string {
-  return `${n} lot${n > 1 ? "s" : ""} sans prix d’achat, hors marge`;
+/** « 2 lots sans prix d'achat, hors marge » : mention sous un indicateur de marge (ou de stock, avec sa `suffix`). */
+export function uncostedLabel(n: number, suffix = "hors marge"): string {
+  return `${n} lot${n > 1 ? "s" : ""} sans prix d’achat, ${suffix}`;
 }
 
 /** « Coût de revient déduit, dont 120 € de transport » : mention sous un indicateur de marge. */
@@ -281,11 +293,25 @@ export type LotStats = {
   unitMarginPct: number | null;
   lastSale: string | null;
   /** Jours depuis la dernière vente (ou depuis la création si jamais vendu). */
-  idleDays: number | null;
+  idleDays: number;
+  /** Mois avant épuisement au rythme de vente récent (voir monthsOfStock) ; null sans vente depuis 12 mois. */
+  monthsLeft: number | null;
 };
 
+/**
+ * Mois de stock restants au rythme des 12 derniers mois, ou depuis l'arrivée du lot (création ou première
+ * vente) s'il est plus récent : ses ventes sont divisées par les mois où il était là, un au moins.
+ */
+function monthsOfStock(stock: number, lines: RevenueLine[], createdOn: string): number | null {
+  const yearAgo = addDaysIso(todayIso(), -365);
+  const sold = lines.reduce((n, l) => (l.date > yearAgo ? n + l.quantity : n), 0);
+  if (sold <= 0) return null;
+  const arrival = lines.reduce((first, l) => (l.date < first ? l.date : first), createdOn);
+  const months = Math.min(12, Math.max(1, -daysUntil(arrival) / (365 / 12)));
+  return stock / (sold / months);
+}
+
 export function lotStats(ds: Dataset, lines = revenueLines(ds)): LotStats[] {
-  const today = parseIsoDate(todayIso()).getTime();
   const linesByLot = groupBy(lines, (l) => l.lotId);
   return ds.lots.map((v) => {
     const own = linesByLot.get(v.id) ?? [];
@@ -295,9 +321,11 @@ export function lotStats(ds: Dataset, lines = revenueLines(ds)): LotStats[] {
     const cost = unitCost(v);
     const unitMargin = price != null && cost != null ? price - cost : null;
     const realized = marginOf(own);
+    const stock = ds.stock.get(v.id) ?? 0;
+    const createdOn = localIsoDate(v.created_at);
     return {
       lot: v,
-      stock: ds.stock.get(v.id) ?? 0,
+      stock,
       sold: own.reduce((s, l) => s + l.quantity, 0),
       revenue,
       margin: cost == null ? null : realized.margin,
@@ -305,7 +333,8 @@ export function lotStats(ds: Dataset, lines = revenueLines(ds)): LotStats[] {
       unitMargin,
       unitMarginPct: unitMargin != null && price ? (unitMargin / price) * 100 : null,
       lastSale,
-      idleDays: lastSale ? Math.round((today - parseIsoDate(lastSale).getTime()) / 86_400_000) : null,
+      idleDays: -daysUntil(lastSale ?? createdOn),
+      monthsLeft: monthsOfStock(stock, own, createdOn),
     };
   });
 }

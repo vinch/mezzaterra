@@ -2,7 +2,7 @@ import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "#lib/database.types.ts";
-import { fetchStockMap } from "#lib/manageData.ts";
+import { fetchReservedMap, fetchStockMap } from "#lib/manageData.ts";
 import { appellationText, isDiscontinued, lotLabel, lotLabelSelect, productTypeLabel } from "#lib/products.ts";
 import { kindInfo } from "#lib/productKinds.ts";
 import { itemsSubtotal, PAYMENT_METHOD_OPTIONS, paymentMethodLabel, quantitiesByLot } from "#lib/sales.ts";
@@ -10,7 +10,8 @@ import { escapeLike, fetchAllRows, NEW_ROW } from "#lib/supabase.ts";
 import { customerDisplayLabel, lastNameLike, namesakes, phoneKey } from "#lib/customerDisplay.ts";
 import { formatDate, formatEUR } from "#lib/format.ts";
 import { errorMessage } from "#lib/async.ts";
-import { bottlesLabel, signedQuantity, stockReasonLabel } from "#lib/stock.ts";
+import { tastingTitle } from "#lib/publicData.ts";
+import { bottlesLabel, reservedLabel, signedQuantity, stockReasonLabel } from "#lib/stock.ts";
 import { MANUAL_STOCK_REASONS, MCP_TOOLS, REPEAT_MINUTES, UNDO_HOURS, type McpToolName } from "#lib/mcp.ts";
 import { fuzzySearch } from "./match";
 
@@ -53,6 +54,24 @@ function lotSearchText(lot: LotRow): string {
   return [lotLabel(lot), appellationText(lot.product?.appellation), productTypeLabel(lot.product?.product_type), kindInfo(lot.product).label].join(" ");
 }
 
+function lotYear(lot: LotRow): number {
+  return lot.year ?? lot.production_year;
+}
+
+/** « 2023 » ou « 23 », mais pas « 25 cl », « 0,25 L » ni « 12 bouteilles ». */
+const YEAR = /(?<![\d,.])(?:(?:19|20)\d\d|[1-9]\d)(?![\d,.]*\d|\s*(?:[€%]|(?:cl|ml|l|litres?|euros?|bt|bouteilles?|cartons?)\b))/gi;
+
+/**
+ * Années demandées qu'aucun résultat n'a : fuzzySearch rend alors les autres années du même vin, ce
+ * qu'il faut dire.
+ */
+function missingYears(query: string, found: LotRow[]): number[] {
+  const thisYear = new Date().getFullYear();
+  return (query.match(YEAR) ?? [])
+    .map((n) => (n.length === 4 ? Number(n) : 2000 + Number(n)))
+    .filter((year) => year <= thisYear && !found.some((l) => lotYear(l) === year));
+}
+
 /** Au plus `max` résultats : « 15 lots sur 27 » quand la liste est coupée, pour que Claude fasse préciser (`hint`). */
 function shown<T>(found: T[], max: number, noun: string, hint: string): { items: T[]; heading: string } {
   const items = found.slice(0, max);
@@ -78,15 +97,19 @@ function clean(value: string | undefined): string | null {
   return value?.trim() || null;
 }
 
-/** Une ligne par lot : « - Gioia del Sole — Cerasuolo — 2024 · 14,00 € · stock 12 (lot_id: …) ». */
-function lotList(lots: LotRow[], stock: Map<string, number>): string {
+/** Une ligne par lot : « - Gioia del Sole — Cerasuolo — 2024 · 14,00 € · stock 12, dont 4 réservées (lot_id: …) ». */
+function lotList(lots: LotRow[], stock: Map<string, number>, reserved: Map<string, number>): string {
   return lots
     .map((lot) => {
-      const parts = [lotLabel(lot), lot.price != null ? formatEUR(lot.price) : "sans prix", `stock ${stock.get(lot.id) ?? 0}`];
+      const parts = [lotLabel(lot), lot.price != null ? formatEUR(lot.price) : "sans prix", `stock ${stock.get(lot.id) ?? 0}${reservedNote(reserved.get(lot.id))}`];
       if (isDiscontinued(lot)) parts.push("plus disponible");
       return `- ${parts.join(" · ")} (lot_id: ${lot.id})`;
     })
     .join("\n");
+}
+
+function reservedNote(reserved: number | undefined): string {
+  return reserved ? `, dont ${reservedLabel(reserved)}` : "";
 }
 
 function fetchLots(db: Db, ids?: string[]): Promise<LotRow[]> {
@@ -190,15 +213,26 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       }),
     },
     safe(async ({ query, include_unavailable }) => {
-      const [lots, stock] = await Promise.all([fetchLots(db), fetchStockMap(undefined, db)]);
+      const [lots, stock, reserved] = await Promise.all([fetchLots(db), fetchStockMap(undefined, db), fetchReservedMap(undefined, db)]);
       const candidates = include_unavailable ? lots : lots.filter((l) => !isDiscontinued(l));
       const found = fuzzySearch(candidates, query, lotSearchText);
       if (found.length) {
         const { items, heading } = shown(found, 15, "lot(s)", "l'année, le producteur ou le nom");
-        return text(`${heading} pour « ${query} » :\n${lotList(items, stock)}`);
+        const list = `${heading} pour « ${query} » :\n${lotList(items, stock, reserved)}`;
+        const missing = missingYears(query, found);
+        if (!missing.length) return text(list);
+        /* L'année demandée existe peut-être parmi les lots « plus disponible », écartés plus haut. */
+        const gone = fuzzySearch(lots, query, lotSearchText).filter((l) => isDiscontinued(l) && missing.includes(lotYear(l)));
+        return text(
+          [
+            `Attention : aucun lot ${include_unavailable ? "" : "disponible "}pour l'année ${missing.join(", ")}. Dis-le, et demande si une autre année convient avant d'écrire.`,
+            ...(gone.length ? [`Marqué « plus disponible » :\n${lotList(gone, stock, reserved)}`] : []),
+            `Autres années, ${list}`,
+          ].join("\n"),
+        );
       }
       const inStock = candidates.filter((l) => (stock.get(l.id) ?? 0) > 0);
-      return text(`Aucun lot ne ressemble à « ${query} ». Lots en stock :\n${lotList(inStock, stock) || "(aucun)"}`);
+      return text(`Aucun lot ne ressemble à « ${query} ». Lots en stock :\n${lotList(inStock, stock, reserved) || "(aucun)"}`);
     }),
   );
 
@@ -377,10 +411,11 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
     },
     safe(async ({ customer_id, items, date, payment_method, note, confirm_repeat }) => {
       const lotIds = [...new Set(items.map((i) => i.lot_id))];
-      const [{ data: customer, error: customerError }, lots, stock, day, recent] = await Promise.all([
+      const [{ data: customer, error: customerError }, lots, stock, reserved, day, recent] = await Promise.all([
         db.from("customer").select(CUSTOMER_SELECT).eq("id", customer_id).maybeSingle(),
         fetchLots(db, lotIds),
         fetchStockMap(lotIds, db),
+        fetchReservedMap(undefined, db),
         date ?? today(db),
         confirm_repeat
           ? null
@@ -401,13 +436,6 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       if (noPrice.length) {
         return failure(`Pas de prix catalogue pour ${noPrice.map((l) => lotLabel(l.lot)).join(", ")} : demande le prix (unit_price).`);
       }
-      /* Même règle que la page Ventes : pas plus de bouteilles par lot que le stock disponible. */
-      const short = [...quantitiesByLot(lines)].filter(([id, qty]) => qty > (stock.get(id) ?? 0));
-      if (short.length) {
-        return failure(
-          `Stock insuffisant, vente non créée : ${short.map(([id, qty]) => `${qty} demandé(s) pour ${stock.get(id) ?? 0} en stock (${lotLabel(byId.get(id))})`).join(" ; ")}.`,
-        );
-      }
       const total = itemsSubtotal(lines);
       const repeated = recent?.data?.find((s) => s.total_price === total);
       if (repeated) {
@@ -415,9 +443,21 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
           `Pas créée : une vente de ${formatEUR(total)} pour ${customerDisplayLabel(customer)} a été créée il y a moins de ${REPEAT_MINUTES} min (sale_id: ${repeated.id}). S'il s'agit bien d'une seconde vente, rappelle avec confirm_repeat: true.`,
         );
       }
+      /* Même règle que la page Ventes : pas plus de bouteilles par lot que le stock disponible, réservations déduites. Après le contrôle
+         des doublons : une vente tout juste créée a déjà réservé ces bouteilles. */
+      const short = [...quantitiesByLot(lines)].filter(([id, qty]) => qty > (stock.get(id) ?? 0) - (reserved.get(id) ?? 0));
+      if (short.length) {
+        return failure(
+          `Stock insuffisant, vente non créée : ${short.map(([id, qty]) => `${qty} demandé(s) pour ${stock.get(id) ?? 0} en stock${reservedNote(reserved.get(id))} (${lotLabel(byId.get(id))})`).join(" ; ")}.`,
+        );
+      }
+      /* Même règle que la page Ventes : rattachée à la dégustation du jour s'il n'y en a qu'une. */
+      const { data: tastings, error: tastingError } = await db.from("tasting").select("id, name").eq("date", day).limit(2);
+      if (tastingError) return failure(`Vente non créée, dégustations du jour illisibles : ${tastingError.message}`);
+      const tasting = tastings.length === 1 ? tastings[0] : null;
       const { data: saleId, error } = await db.rpc("save_sale", {
         p_sale_id: NEW_ROW,
-        p_sale: { date: day, customer_id, total_price: total, note: clean(note), payment_method: payment_method ?? null },
+        p_sale: { date: day, customer_id, total_price: total, note: clean(note), payment_method: payment_method ?? null, tasting_id: tasting?.id ?? null },
         p_items: lines.map(({ lot_id, quantity, price }) => ({ lot_id, quantity, price })),
       });
       if (error || !saleId) return failure(error?.message || "Vente non créée");
@@ -427,6 +467,8 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
           `Vente créée (en attente) pour ${customerDisplayLabel(customer)} :`,
           ...lines.map((l) => `- ${l.quantity} × ${lotLabel(l.lot)} à ${formatEUR(l.price)}`),
           `Total : ${formatEUR(total)}${payment_method ? ` · ${paymentMethodLabel(payment_method)}` : ""}.`,
+          ...(tasting ? [`Rattachée à la dégustation « ${tastingTitle(tasting)} » du ${formatDate(day)}.`] : []),
+          ...(tastings.length > 1 ? [`Plusieurs dégustations le ${formatDate(day)} : à rattacher à la bonne dans la gestion.`] : []),
           `À passer en « Payée » dans la gestion (${origin}/manage/sales) : le stock sortira et la facture sera numérotée. sale_id: ${saleId}`,
         ].join("\n"),
       );

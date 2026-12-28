@@ -1,10 +1,10 @@
 import { error, fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 import { supabaseAdmin } from "#lib/server/supabaseAdmin.ts";
-import { CHECKOUT_BASE, stripe } from "#lib/server/stripe.ts";
+import { CHECKOUT_BASE, closeSaleSessions, paymentBlocker, paymentClient } from "#lib/server/stripe.ts";
 import { isValidEmail } from "#lib/server/email.ts";
 import { isUuid } from "#lib/publicData.ts";
-import { SALE_LINE_ITEMS_SELECT, globalDiscountAmount, isPayableOnline, saleItemDescription } from "#lib/sales.ts";
+import { SALE_LINE_ITEMS_SELECT, globalDiscountAmount, isPayableOnline, isSettled, saleItemDescription } from "#lib/sales.ts";
 import { formatDate, toNumber } from "#lib/format.ts";
 import { lineTotal } from "#lib/analytics.ts";
 
@@ -40,9 +40,8 @@ export const load: PageServerLoad = async ({ params }) => {
     firstName: sale.customer?.first_name ?? "",
     date: formatDate(sale.date),
     status: sale.status,
-    /* La facture n'est numérotée qu'au paiement : une vente qui en a une est réglée. */
-    paid: !!sale.invoice_number || sale.status === "paid" || sale.status === "closed",
-    payable: isPayableOnline(sale) && !sale.payment.length,
+    paid: isSettled(sale),
+    payable: isPayableOnline(sale) && !sale.payment.length && !paymentBlocker(),
     received: sale.payment.reduce((n, p) => n + toNumber(p.amount), 0),
     total: toNumber(sale.total_price),
     globalDiscount: globalDiscountAmount(items, sale.total_price),
@@ -52,13 +51,20 @@ export const load: PageServerLoad = async ({ params }) => {
 
 export const actions: Actions = {
   default: async ({ params, url }) => {
-    const client = stripe();
+    const client = paymentClient();
     if (!client) return fail(503, { message: "Le paiement en ligne n’est pas encore disponible. Contactez-nous pour régler autrement." });
 
     /* Relu au moment de payer : statut et montant du moment, jamais ceux de la page affichée. */
     const sale = await loadSale(params.token, `${SALE_COLUMNS}, customer ( email )`);
     if (!isPayableOnline(sale) || sale.payment.length) return fail(409, { message: "Cette commande n’est plus à payer en ligne." });
     const cents = Math.round(toNumber(sale.total_price) * 100);
+
+    /* Lien ouvert deux fois : l'ancienne session est fermée, sinon les deux pourraient être payées. */
+    const previous = await closeSaleSessions(client, sale.id);
+    if (previous === "complete") {
+      return fail(409, { message: "Un paiement vient d’être reçu pour cette commande : nous l’enregistrons, ne payez pas une seconde fois." });
+    }
+    if (previous === "unknown") return fail(502, { message: "Le paiement n’a pas pu démarrer. Merci de réessayer dans un instant." });
 
     const back = `${url.origin}/paiement/${params.token}`;
     const email = sale.customer?.email?.trim();

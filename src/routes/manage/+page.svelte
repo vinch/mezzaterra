@@ -1,7 +1,7 @@
 <script lang="ts">
   import { supabase } from "#lib/supabase.ts";
   import { errorMessage } from "#lib/async.ts";
-  import { salesLabel } from "#lib/sales.ts";
+  import { salesLabel, sumSaleTotals } from "#lib/sales.ts";
   import { getContext, onMount } from "svelte";
   import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
   import ColumnChart from "#lib/components/manage/ColumnChart.svelte";
@@ -37,10 +37,13 @@
     freightLabel,
     unpricedTransportLabel,
     lotStats,
+    isToCollect,
+    toCollectLabel,
     type LotStats,
   } from "#lib/analytics.ts";
   import { promptReorder } from "#lib/reorder.ts";
   import { countNewRequests, countWaitlist } from "#lib/wishes.ts";
+  import { countWebOrdersToProcess, webOrdersToProcessLabel } from "#lib/webOrders.ts";
   import { fetchSeats, onlineSeats, type SeatInfo } from "#lib/publicData.ts";
   import { isDiscontinued, lotShortLabel } from "#lib/products.ts";
   import { daysAwayLabel, daysUntil, formatDateLong, todayIso } from "#lib/dates.ts";
@@ -64,11 +67,13 @@
   let kpi = $state({
     revenueAll: 0,
     revenueMonth: 0,
+    toCollect: 0,
     pendingSales: 0,
     margin: marginOf([]),
     unpricedTransports: 0,
     bottles: 0,
     stockValue: 0,
+    unvaluedLots: 0,
     lowCount: 0,
     products: 0,
     lots: 0,
@@ -93,6 +98,7 @@
   let nextTastingSeats = $state<SeatInfo | null>(null);
   let nextTastingOnline = $state(0);
   let newRequests = $state({ wishes: 0, messages: 0 });
+  let webOrders = $state(0);
   let waitlist = $state(0);
   let reorderBusy = $state("");
   let reorderMsg = $state("");
@@ -114,7 +120,7 @@
           .order("date", { ascending: true })
           .limit(1),
       );
-      const [ds, customersRes, productsRes, tastingsRes, nextRes, lastRes, requestsRes, seatsRes, waitlistRes] = await Promise.all([
+      const [ds, customersRes, productsRes, tastingsRes, nextRes, lastRes, requestsRes, seatsRes, webOrdersRes, waitlistRes] = await Promise.all([
         loadDataset(),
         supabase.from("customer").select("id", { count: "exact", head: true }),
         supabase.from("product").select("id", { count: "exact", head: true }),
@@ -124,24 +130,29 @@
         countNewRequests(),
         /* Places de la prochaine dégustation, pendant que le reste charge. */
         nextQuery.then((r) => (r.data?.[0] ? fetchSeats(r.data[0].id) : null)),
+        countWebOrdersToProcess(),
         countWaitlist(),
       ]);
 
       const firstErr = customersRes.error || productsRes.error || tastingsRes.error;
       if (firstErr) throw new Error(firstErr.message);
 
-      const inStock = [...ds.stock.values()].filter((q) => q > 0);
+      /* Lots du catalogue seulement : les mouvements d'un lot supprimé ne sont plus des bouteilles. */
+      const lotsInStock = ds.lots.filter((v) => (ds.stock.get(v.id) ?? 0) > 0);
+      const inStock = lotsInStock.map((v) => ds.stock.get(v.id) ?? 0);
       const revenueSales = ds.sales.filter((s) => REVENUE_STATUSES.includes(s.status ?? ""));
       const lines = revenueLines(ds);
 
       kpi = {
         revenueAll: revenueSales.reduce((sum, r) => sum + Number(r.total_price ?? 0), 0),
         revenueMonth: revenueSales.filter((r) => r.date >= monthStart).reduce((sum, r) => sum + Number(r.total_price ?? 0), 0),
+        toCollect: sumSaleTotals(ds.sales.filter(isToCollect)),
         pendingSales: ds.sales.filter((s) => s.status === "pending").length,
         margin: marginOf(lines),
         unpricedTransports: ds.unpricedTransports,
         bottles: inStock.reduce((s, q) => s + q, 0),
         stockValue: ds.lots.reduce((s, v) => s + (costValue(v, Math.max(0, ds.stock.get(v.id) ?? 0)) ?? 0), 0),
+        unvaluedLots: lotsInStock.filter((v) => costValue(v, 1) == null).length,
         lowCount: inStock.filter((q) => q <= LOW_STOCK).length,
         products: productsRes.count ?? 0,
         lots: ds.lots.length,
@@ -157,7 +168,7 @@
       outOfStock = reorderable.filter((s) => s.stock <= 0 && s.sold > 0).sort((a, b) => b.sold - a.sold);
       lowStock = reorderable.filter((s) => s.stock > 0 && s.stock <= LOW_STOCK).sort((a, b) => a.stock - b.stock || b.sold - a.sold);
       dormant = stats
-        .filter((s) => s.stock > 0 && (s.idleDays == null || s.idleDays >= DORMANT_DAYS))
+        .filter((s) => s.stock > 0 && s.idleDays >= DORMANT_DAYS)
         .sort((a, b) => (costValue(b.lot, b.stock) ?? 0) - (costValue(a.lot, a.stock) ?? 0));
 
       nextTasting = (nextRes.data || [])[0] ?? null;
@@ -165,6 +176,7 @@
       nextTastingSeats = seatsRes;
       nextTastingOnline = onlineSeats(nextTasting?.tasting_registration || []);
       newRequests = requestsRes;
+      webOrders = webOrdersRes;
       waitlist = waitlistRes;
     } catch (e) {
       statsError = errorMessage(e);
@@ -233,7 +245,7 @@
       .slice(0, 5),
   );
   let topMax = $derived(topLots[0] ? rankValue(topLots[0]) : 0);
-  let chartLabel = $derived(`Chiffre d'affaires encaissé par mois sur les 12 derniers mois. ${months
+  let chartLabel = $derived(`Chiffre d'affaires par mois sur les 12 derniers mois. ${months
     .map((m) => `${m.label} : ${formatEUR(m.value)}`)
     .join(", ")}.`);
 </script>
@@ -286,11 +298,14 @@
     {#if statsLoading}
       <Spinner />
     {:else}
-      {#if kpi.pendingSales || outOfStock.length || lowStock.length || dormant.length || newRequests.wishes || newRequests.messages || waitlist}
+      {#if kpi.pendingSales || outOfStock.length || lowStock.length || dormant.length || newRequests.wishes || newRequests.messages || webOrders || waitlist}
         <nav class="todo" aria-label="À traiter">
           <span class="todo-title"><IconInbox size={16} strokeWidth={1.75} aria-hidden="true" /> À traiter</span>
           {#if kpi.pendingSales}
             <a href="/manage/sales?statut=pending">{salesLabel(kpi.pendingSales)} en attente de paiement</a>
+          {/if}
+          {#if webOrders}
+            <a href="/manage/shop">{webOrdersToProcessLabel(webOrders)}</a>
           {/if}
           {#if newRequests.messages}
             <a href="/manage/requests">{newRequests.messages} message{newRequests.messages > 1 ? "s" : ""} du site</a>
@@ -316,16 +331,18 @@
       <div class="kpis">
         <KpiCard label="Chiffre d’affaires" value={formatEUR(kpi.revenueAll)} icon={IconEuro} href="/manage/sales">
           {formatEUR(kpi.revenueMonth)} ce mois-ci · {salesLabel(kpi.pendingSales)} en attente
+          {#if kpi.toCollect}<div class="t-warn">{toCollectLabel(kpi.toCollect)}</div>{/if}
         </KpiCard>
         <KpiCard label="Marge brute" value={formatEUR(kpi.margin.margin)} icon={IconChart} href="/manage/insights">
-          {#if kpi.margin.pct != null}<div>Taux de marge : {formatPercent(Math.round(kpi.margin.pct))}</div>{:else if !kpi.margin.uncostedLots && !kpi.margin.margin}<div>Aucune vente encaissée</div>{/if}
+          {#if kpi.margin.pct != null}<div>Taux de marge : {formatPercent(Math.round(kpi.margin.pct))}</div>{:else if !kpi.margin.uncostedLots && !kpi.margin.margin}<div>Aucune vente payée ni livrée</div>{/if}
           {#if kpi.margin.freight}<div>{freightLabel(kpi.margin.freight)}</div>{/if}
           {#if kpi.unpricedTransports}<div class="t-warn">{unpricedTransportLabel(kpi.unpricedTransports)}</div>{/if}
           {#if kpi.margin.uncostedLots}<div class="t-warn">{uncostedLabel(kpi.margin.uncostedLots)}</div>{/if}
         </KpiCard>
         <KpiCard label="Bouteilles en stock" value={String(kpi.bottles)} icon={IconBox} href="/manage/stock">
           {formatEUR(kpi.stockValue)} au coût de revient (achat + transport)
-          {#if kpi.lowCount}<br /><span class="t-warn">{kpi.lowCount} lot{kpi.lowCount > 1 ? "s" : ""} ≤ {LOW_STOCK} bt.</span>{/if}
+          {#if kpi.unvaluedLots}<div class="t-warn">{uncostedLabel(kpi.unvaluedLots, kpi.unvaluedLots > 1 ? "non comptés" : "non compté")}</div>{/if}
+          {#if kpi.lowCount}<div class="t-warn">{kpi.lowCount} lot{kpi.lowCount > 1 ? "s" : ""} ≤ {LOW_STOCK} bt.</div>{/if}
         </KpiCard>
         <KpiCard label="Produits au catalogue" value={String(kpi.products)} icon={IconProduct} href="/manage/products">
           {kpi.lots} lot{kpi.lots > 1 ? "s" : ""}
@@ -334,9 +351,9 @@
         <KpiCard label="Dégustations" value={String(kpi.tastings)} icon={IconGlasses} href="/manage/tastings" />
       </div>
 
-      <Card title="Chiffre d’affaires encaissé" id="ca-card">
+      <Card title="Chiffre d’affaires" id="ca-card">
         {#snippet actions()}
-                <span class="t-caption">12 derniers mois</span>
+                <span class="t-caption">12 derniers mois · ventes payées, livrées ou clôturées</span>
               {/snippet}
         <ColumnChart
           data={months}
@@ -385,7 +402,7 @@
                     <Tabs items={TOP_BY} bind:value={topBy} label="Classer par" />
                   {/snippet}
           {#if soldLots.length === 0}
-            <EmptyState icon={IconReceipt} title="Pas encore de ventes encaissées" compact />
+            <EmptyState icon={IconReceipt} title="Aucune vente payée ni livrée pour l’instant" compact />
           {:else if topLots.length === 0}
             <EmptyState icon={IconReceipt} title="Aucune marge à afficher" text="Les produits vendus n’ont pas de prix d’achat ou ont été vendus à perte." compact />
           {:else}

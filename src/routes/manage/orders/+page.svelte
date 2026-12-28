@@ -29,9 +29,10 @@
   import { errorMessage, latestOnly } from "#lib/async.ts";
   import { isoDateOnly, todayIso } from "#lib/dates.ts";
   import type { OrderPdfLanguage } from "#lib/pdf/purchaseOrderPdf.ts";
-  import { formatDate, formatEUR, toNumber } from "#lib/format.ts";
+  import { revealError } from "#lib/ui/revealError.ts";
+  import { formatDate, formatEUR, toNumber, toNumberOrNull } from "#lib/format.ts";
   import { lineTotal } from "#lib/analytics.ts";
-  import { itemsSubtotal } from "#lib/sales.ts";
+  import { itemsSubtotal, LINE_INCOMPLETE, LINE_NOT_ADDED } from "#lib/sales.ts";
   import { isDiscontinued, lotProductLabel } from "#lib/products.ts";
 
   interface Props {
@@ -111,6 +112,7 @@
     const [, items] = loaded;
 
     editingOrder = order;
+    openedLines = linesKey(items);
     formData = {
       date: isoDateOnly(order.date),
       supplier_id: order.supplier_id || "",
@@ -125,6 +127,10 @@
     }));
     formOpen = true;
   }
+
+  /** Lignes de la commande à l'ouverture du formulaire, pour voir si elles ont changé depuis (réassort). */
+  let openedLines = "";
+  const linesKey = (items: any[]) => JSON.stringify(items.map((i) => [i.lot_id, i.quantity, toNumber(i.price), i.note ?? ""]).sort());
 
   /* Note comprise : les lignes reprises dans le formulaire la gardent à l'enregistrement. */
   const loadOrderItems = (orderId: string) => fetchLineItems("order", orderId, `${LINE_ITEMS_SELECT}, note`);
@@ -164,7 +170,7 @@
   function handleLotChange() {
     if (!selectedLotId) return;
     const lot = lots.find((v) => v.id === selectedLotId);
-    selectedPrice = lot?.purchase_price ? String(lot.purchase_price) : "";
+    selectedPrice = lot?.purchase_price != null ? String(lot.purchase_price) : "";
   }
 
   function isLotAlreadyAdded(lotId: string): boolean {
@@ -172,7 +178,17 @@
   }
 
   function addOrderItem() {
-    if (!selectedLotId || !selectedQuantity || !selectedPrice) return;
+    /* Un prix à 0 est un prix (bouteilles offertes) : seul un champ vide manque. */
+    if (!selectedLotId || toNumberOrNull(selectedQuantity) == null || toNumberOrNull(selectedPrice) == null) {
+      error = LINE_INCOMPLETE;
+      revealError("order-form");
+      return;
+    }
+    if (toNumber(selectedQuantity) < 1) {
+      error = "Quantité invalide";
+      revealError("order-form");
+      return;
+    }
 
     const lot = lots.find((v) => v.id === selectedLotId);
     if (lot) {
@@ -204,12 +220,19 @@
     saving = true;
     try {
       await saveForm();
+    } catch (e) {
+      error = errorMessage(e);
     } finally {
       saving = false;
+      revealError("order-form");
     }
   }
 
   async function saveForm() {
+    if (selectedLotId || toNumberOrNull(selectedQuantity) != null) {
+      error = LINE_NOT_ADDED;
+      return;
+    }
     if (!formData.supplier_id || orderItems.length === 0) {
       error = "Le fournisseur et au moins un article sont obligatoires";
       return;
@@ -220,6 +243,12 @@
       supplier_id: formData.supplier_id,
       note: formData.note || null,
     };
+
+    /* L'enregistrement remplace toutes les lignes : un réassort ajouté depuis l'ouverture serait effacé. */
+    if (editingOrder && linesKey(await loadOrderItems(editingOrder.id)) !== openedLines) {
+      error = "Les articles de cette commande ont changé depuis l’ouverture de la fenêtre (réassort, autre onglet). Fermez-la et rouvrez-la pour partir de la liste à jour.";
+      return;
+    }
 
     /* Commande et lignes enregistrées ensemble (fonction SQL save_order) : tout ou rien. */
     const { error: saveError } = await supabase.rpc("save_order", {

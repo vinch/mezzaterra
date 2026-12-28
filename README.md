@@ -225,6 +225,19 @@ vente livrée n'étant plus modifiable par `save_sale`. À appliquer avant de d�
 réception » (et non plus « à la remise », qui se confondait avec la réduction d'une ligne), notes
 déjà écrites comprises, sauf sur les ventes facturées. Indépendante du code.
 
+`20261228120000_stock_move_lot_fk.sql` relie `stock_move.lot_id` à `lot` : supprimer un lot qui a des
+mouvements de stock est refusé (avant, ils restaient sans lot et comptaient encore dans `inventory`).
+Clé `NOT VALID`, sans cascade : les mouvements déjà orphelins ne sont ni effacés ni contrôlés.
+Indépendante du code, à appliquer avant de le déployer (il explique le refus en clair).
+
+`20261228121000_sale_payment_method_invoiced.sql` : `set_sale_payment_method` refuse aussi une vente
+payée puis livrée (facture déjà numérotée). Indépendante du code, à appliquer avant de le déployer.
+
+`20261228122000_reorder_order_note.sql` : la commande fournisseur créée par un réassort n'a plus de note
+(elle s'imprimait sur le bon de commande). Les commandes existantes ne changent pas ; le bon de commande
+n'imprime plus cette note. Un réassort ne s'ajoute plus à une ligne de bouteilles offertes (0 €) : il fait
+sa propre ligne, à son prix. Indépendante du code, à appliquer avant de le déployer.
+
 Dégustations et soirée en direct (deep review du 28/12/2026), quatre migrations **avant** de déployer le
 code, puis deux **après** (`supabase db push` applique tout ce qui est dans le dossier : mettre les deux
 dernières de côté le temps du déploiement) :
@@ -245,6 +258,28 @@ dernières de côté le temps du déploiement) :
 - `20261228135500_registration_server_only.sql` (après, une fois `SUPABASE_SERVICE_ROLE_KEY` vérifiée sur
   Vercel) : `register_for_tasting` n'est plus ouverte à la clé publique. Le formulaire passe par
   `/api/registration`, avec le CAPTCHA Turnstile.
+
+`20261228150000_stock_reservations.sql` : toutes les ventes « En attente » réservent leurs bouteilles
+(`web_order_reserved`), celles saisies dans la gestion comprises. Le site ne les propose plus ; le formulaire
+Ventes et l'assistant les déduisent du stock (`admin_lot_reservations`, admins seulement, sans la vente
+qu'on modifie). Le stock physique (`inventory`) et sa valeur ne changent pas. Une commande payée en ligne
+dont la réservation court encore passe « Payée » dès que ses bouteilles sont là, même si une vente manuelle
+a été saisie entre-temps. À appliquer avant de déployer le code (l'ancien code marche sur le nouveau
+schéma ; sans elle, le nouveau ne voit simplement aucune réservation).
+
+`20261228151000_web_order_attempt.sql` : le panier tire un identifiant par tentative de commande
+(`web_order.attempt_id`, unique) ; renvoyée après une réponse perdue, elle retrouve sa commande et son
+paiement au lieu d'en créer d'autres (une tentative expirée ne se rouvre pas ; un panier sans identifiant
+reste accepté). Le panier envoie aussi le total affiché : s'il a changé, `create_web_order` refuse et donne le
+nouveau. `payment.alerted_at` : date de l'alerte email d'un paiement ; tant qu'elle manque, le webhook
+répond une erreur et Stripe le rejoue (un jour au plus si la vente est bien passée « Payée »). À appliquer avant
+de déployer le code, après la précédente (l'ancien code marche sur le nouveau schéma ; sans elle, le nouveau
+marche sans ces protections).
+
+Aucun paiement en ligne (boutique ou lien `/paiement`) n'est ouvert s'il ne peut pas être enregistré : clé
+Stripe, secret du webhook et clé `service_role` présents, et pas de clé de test hors d'une base de test
+(`paymentBlocker`). Gestion → Boutique en ligne affiche alors la raison et
+désactive « En ligne » ; si ce mode était déjà choisi, la boutique est montrée comme fermée.
 
 ```sh
 supabase link --project-ref wmerreifcpttrhxwmkmn
@@ -277,7 +312,7 @@ pnpm update-types
 | `/manage/insights` | Marges, rotation du stock, rentabilité des dégustations |
 | `/manage/customers/[id]` | Fiche client : historique, goûts, suggestions |
 | `/manage/campaigns` | Invitations et rappels par email (Resend, ou copier / messagerie) |
-| `/manage/shop` | Boutique en ligne : interrupteur d'ouverture, lien d'aperçu, paiement (en ligne ou à la réception), retrait et livraison, dernières commandes |
+| `/manage/shop` | Boutique en ligne : interrupteur d'ouverture, lien d'aperçu, paiement (en ligne ou à la réception), retrait et livraison, commandes à traiter et dernières commandes |
 | `/manage/assistant` | Assistant IA : installer le serveur MCP dans Claude ou ChatGPT, outils disponibles |
 | `/manage/oauth/consent` | Autorisation d'un assistant (Claude, ChatGPT) à agir au nom de l'admin connecté : voir « Serveur MCP » |
 

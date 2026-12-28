@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { refreshAll } from "$app/navigation";
   import { supabase } from "#lib/supabase.ts";
   import { cart, CART_MAX_PER_LOT } from "#lib/cart.svelte.ts";
+  import { attemptFor, awaitConfirmation, forgetAttempt, leaveAttempt } from "#lib/orderAttempt.ts";
   import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "#lib/paymentMethods.ts";
   import { contactHref } from "#lib/contact.ts";
   import { fetchAvailability, type AvailabilityOf } from "#lib/publicData.ts";
@@ -20,6 +22,8 @@
   let { data } = $props();
 
   let lots = $state<Record<string, any>>({});
+  /** Lots déjà cherchés en base : un autre pas encore lu n'est pas « plus en vente ». */
+  let checked = $state.raw<string[]>([]);
   let availability = $state<AvailabilityOf | null>(null);
   let loading = $state(true);
   /* Lecture des lots impossible (réseau) : rien n'est présenté comme retiré de la vente. */
@@ -41,8 +45,9 @@
       .filter((l) => l.lot),
   );
   /* Lots du panier qui ne sont plus en vente (abandonnés, sans prix) : à retirer avant de payer. */
-  let unavailable = $derived(Object.keys(cart.items).filter((id) => !loading && !lots[id]));
-  let subtotal = $derived(lines.reduce((n, l) => n + l.lot.price * l.quantity, 0));
+  let unavailable = $derived(Object.keys(cart.items).filter((id) => checked.includes(id) && !lots[id]));
+  /* Additionné en centimes, comme en base : 99,99999999999999 € manquerait la livraison offerte dès 100 €. */
+  let subtotal = $derived(lines.reduce((n, l) => n + Math.round(l.lot.price * 100) * l.quantity, 0) / 100);
   /* Même règle que create_web_order : offerte dès le seuil (montant des bouteilles). */
   let freeDelivery = $derived(data.shop.freeDeliveryFrom != null && subtotal >= data.shop.freeDeliveryFrom);
   /* Livraison facturée (frais non nuls, seuil non atteint) : son prix et « offerte dès » s'affichent. */
@@ -53,6 +58,27 @@
   onMount(async () => {
     if (!data.shop.open) return;
     cart.load();
+    /* Retour arrière depuis Stripe : libéré avant de lire la disponibilité, sinon ses propres bouteilles
+       passeraient pour épuisées. */
+    if (await leavePrevious()) return;
+    await loadLots();
+    loading = false;
+  });
+
+  /* Vin ajouté depuis un autre onglet. */
+  $effect(() => {
+    if (!loading && Object.keys(cart.items).some((id) => !checked.includes(id))) void loadLots();
+  });
+
+  /** Tentative laissée en plan : abandonnée ; vrai si elle est en fait passée (départ vers sa confirmation). */
+  async function leavePrevious(): Promise<boolean> {
+    const { url } = await leaveAttempt();
+    if (url) window.location.href = url;
+    return !!url;
+  }
+
+  /** Prix et disponibilité du moment des lots du panier. */
+  async function loadLots() {
     const ids = Object.keys(cart.items);
     const [lotRes, avail] = await Promise.all([
       ids.length
@@ -60,11 +86,11 @@
         : Promise.resolve({ data: [] }),
       fetchAvailability(ids),
     ]);
-    if ("error" in lotRes && lotRes.error) loadFailed = true;
+    loadFailed = "error" in lotRes && !!lotRes.error;
     lots = Object.fromEntries(((lotRes.data ?? []) as any[]).map((l) => [l.id, l]));
     availability = avail;
-    loading = false;
-  });
+    checked = ids;
+  }
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -74,22 +100,40 @@
       return;
     }
     submitting = true;
+    const order = {
+      items: lines.map((l) => ({ lot_id: l.id, quantity: l.quantity })),
+      payment: data.shop.onlinePayment ? "online" : "on_delivery",
+      fulfilment,
+      ...form,
+      age_ok: ageOk,
+      terms_ok: termsOk,
+    };
     try {
+      /* Commande changée après une réponse perdue : la précédente est d'abord abandonnée. */
+      const content = JSON.stringify(order);
+      const previous = await leaveAttempt(content);
+      if (previous.url) return void (window.location.href = previous.url);
+      if (!previous.left) throw new Error("Votre commande précédente n’a pas pu être vérifiée. Merci de réessayer dans un instant.");
       const res = await fetch("/api/order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          items: lines.map((l) => ({ lot_id: l.id, quantity: l.quantity })),
-          payment: data.shop.onlinePayment ? "online" : "on_delivery",
-          fulfilment,
-          ...form,
-          age_ok: ageOk,
-          terms_ok: termsOk,
+          ...order,
+          attempt_id: attemptFor(content),
+          total_cents: Math.round((subtotal + fee) * 100),
           turnstileToken,
         }),
       });
       const body = await res.json().catch(() => null);
+      /* Refus de create_web_order : cette tentative n'a pas (ou plus) de commande. Prix, stock ou réglages
+         ont pu changer : le panier affiche ceux du moment avant de valider de nouveau. Tout autre échec
+         garde la tentative, sa commande existe peut-être. */
+      if (res.status === 409) {
+        forgetAttempt();
+        await Promise.all([loadLots(), refreshAll()]);
+      }
       if (!res.ok || !body?.url) throw new Error(body?.message || "La commande n’a pas pu être créée. Merci de réessayer.");
+      if (body.id) awaitConfirmation(body.id);
       /* Vers la page de paiement Stripe, ou la confirmation ; « submitting » reste vrai jusqu'au départ. */
       window.location.href = body.url;
     } catch (err) {
@@ -101,12 +145,13 @@
 </script>
 
 <!-- Retour arrière depuis Stripe ou la confirmation : la page revient du cache, le bouton redevient
-     cliquable et le panier est relu (vidé par la confirmation : pas de seconde commande). -->
+     cliquable et le panier est relu (vidé par la confirmation : pas de seconde commande). Un paiement
+     laissé en plan est d'abord fermé et ses bouteilles libérées. -->
 <svelte:window
-  onpageshow={(e) => {
+  onpageshow={async (e) => {
     if (!e.persisted) return;
-    submitting = false;
     cart.load(true);
+    if (!(await leavePrevious())) submitting = false;
   }}
 />
 

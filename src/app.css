@@ -328,6 +328,8 @@ select:disabled {
 
 /* Tableaux (DataTable) */
 .ui-table-wrap {
+  /* Retient les en-têtes masqués (.sr-only, en position absolue) : ils élargissaient la page du téléphone. */
+  position: relative;
   overflow-x: auto;
   background: var(--card);
   border: 1px solid var(--border);
@@ -483,6 +485,12 @@ select:disabled {
   position: absolute;
   opacity: 0;
   pointer-events: none;
+}
+
+/* Choix impossible pour l'instant : la raison est écrite à côté. */
+.ui-chip:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .ui-chip:has(input:focus-visible) {

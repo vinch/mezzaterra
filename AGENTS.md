@@ -116,3 +116,13 @@ Traiter le résultat ainsi :
 
 Sans cette skill (Cursor, Codex…), relire le diff à la recherche de bugs avec
 la même attention aux zones `xhigh`.
+
+## Deep review
+
+`/code-review` relit une branche ; la skill `/deep-review`
+(`.claude/skills/deep-review/`) relit ce qui est déjà dans `main`, environ
+toutes les 50 PR : un agent par domaine, chaque trouvaille contestée par un
+second, un rapport, puis les corrections choisies par l'utilisateur. Un rappel
+de début de session (`.claude/hooks/deep-review-reminder.mjs`) dit quand la
+lancer. Un nouveau domaine ou une nouvelle façon de se tromper s'ajoute à la
+skill dans la même pull request.

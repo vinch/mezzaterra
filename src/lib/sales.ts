@@ -16,6 +16,16 @@ export function quantitiesByLot(items: QuantityLine[]): Map<string, number> {
   return m;
 }
 
+/** Lots d'une vente dont le stock ne suffit pas, avec les bouteilles qui manquent (un stock négatif compte pour 0). */
+export function stockShortages(items: QuantityLine[], stock: Map<string, number>) {
+  return [...quantitiesByLot(items)]
+    .map(([lotId, quantity]) => {
+      const inStock = stock.get(lotId) ?? 0;
+      return { lotId, quantity, inStock, missing: quantity - Math.max(0, inStock) };
+    })
+    .filter((s) => s.missing > 0);
+}
+
 /** Total des bouteilles (lignes sans lot ignorées, comme dans quantitiesByLot). */
 export function totalQuantity(items: QuantityLine[]): number {
   return items.reduce((n, i) => n + (i.lot_id ? i.quantity || 0 : 0), 0);
@@ -70,9 +80,31 @@ export function isPayableOnline(sale: { status: string | null; invoice_number: s
   return canTransition("sale", sale.status, "paid") && !sale.invoice_number && toNumber(sale.total_price) >= ONLINE_PAYMENT_MIN_EUR;
 }
 
-/** Mode de paiement encore modifiable : vente pas encore payée (« En attente » ou « Livrée »), comme set_sale_payment_method en base. */
-export function canChangePaymentMethod(status: string | null | undefined): boolean {
-  return canTransition("sale", status, "paid");
+/** Vente réglée : numérotée (au paiement, même « Livrée » ensuite), « Payée » ou « Clôturée ». */
+export function isSettled(sale: { status: string | null; invoice_number: string | null }): boolean {
+  return !!sale.invoice_number || sale.status === "paid" || sale.status === "closed";
+}
+
+/**
+ * Mode de paiement encore modifiable : vente pas encore payée (« En attente » ou « Livrée »), donc sans
+ * facture numérotée (une vente payée puis livrée la garde), comme set_sale_payment_method en base.
+ */
+export function canChangePaymentMethod(sale: { status: string | null; invoice_number: string | null }): boolean {
+  return canTransition("sale", sale.status, "paid") && !sale.invoice_number;
+}
+
+/**
+ * Alerte au passage à « Payée » ou « Clôturée » d'une vente datée d'une autre année que `today` : le
+ * numéro de facture suit l'année de la vente (assign_invoice_number). `null` si l'année est la bonne.
+ */
+export function saleYearWarning(sale: { date: string; invoice_number: string | null }, today: string): string | null {
+  const year = sale.date.slice(0, 4);
+  if (year === today.slice(0, 4)) return null;
+  return `Attention : cette vente est datée de ${year}, pas de ${today.slice(0, 4)}. ${
+    sale.invoice_number
+      ? `Sa facture porte déjà le numéro ${sale.invoice_number}.`
+      : `Sa facture prendra un numéro de ${year}, définitif : vérifiez d’abord la date.`
+  }`;
 }
 
 export function paymentMethodLabel(value: string | null | undefined): string {
@@ -115,6 +147,11 @@ export function lineDiscountLabel(item: { discount: unknown; discount_type?: str
   if (discount <= 0) return "—";
   return item.discount_type === "percent" ? `−${formatPercent(discount)}` : `−${formatEUR(discount)}`;
 }
+
+/** Ligne d'article (vente ou commande) ajoutée sans produit, quantité ou prix. */
+export const LINE_INCOMPLETE = "Choisissez un produit, une quantité et un prix (0 si c’est offert), puis « Ajouter ».";
+/** Enregistrement refusé tant que la ligne en cours de saisie n'est ni ajoutée ni vidée : elle serait perdue. */
+export const LINE_NOT_ADDED = "Le dernier article n’est pas encore dans la liste : cliquez sur « Ajouter », ou videz le produit et la quantité.";
 
 /** Lignes de vente : remises et note (ligne dégustation) en plus des lignes d'articles. */
 export const SALE_LINE_ITEMS_SELECT = `${LINE_ITEMS_SELECT}, discount, discount_type, note` as const;
