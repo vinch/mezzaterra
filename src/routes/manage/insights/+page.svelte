@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { errorMessage } from "$lib/async";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
+  import { errorMessage } from "#lib/async.ts";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
   import {
     BOTTLES_PER_TASTED_LOT,
     loadDataset,
@@ -16,18 +16,18 @@
     lotStats,
     type TastingRoi,
     type LotStats,
-  } from "$lib/analytics";
-  import { lotLabel } from "$lib/products";
-  import StyleDot from "$lib/ui/StyleDot.svelte";
-  import StockBadge from "$lib/ui/StockBadge.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import SortHeader from "$lib/ui/SortHeader.svelte";
-  import { sortedBy, type SortState } from "$lib/sort";
-  import KpiCard from "$lib/ui/KpiCard.svelte";
-  import Tabs from "$lib/ui/Tabs.svelte";
-  import { IconBox, IconChart, IconEuro, IconSignal } from "$lib/ui/icons";
-  import { formatDate, formatEUR, formatPercent, toNumberOrNull } from "$lib/format";
+  } from "#lib/analytics.ts";
+  import { lotLabel } from "#lib/products.ts";
+  import StyleDot from "#lib/ui/StyleDot.svelte";
+  import StockBadge from "#lib/ui/StockBadge.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import SortHeader from "#lib/ui/SortHeader.svelte";
+  import { sortedBy, type SortState } from "#lib/sort.ts";
+  import KpiCard from "#lib/ui/KpiCard.svelte";
+  import Tabs from "#lib/ui/Tabs.svelte";
+  import { IconBox, IconChart, IconEuro, IconSignal } from "#lib/ui/icons.ts";
+  import { formatDate, formatEUR, formatPercent, toNumberOrNull } from "#lib/format.ts";
 
   let loading = $state(true);
   let error = $state("");

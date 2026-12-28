@@ -28,7 +28,7 @@ menus de ligne, chiffres, accessibilité, textes).
 - **Tokens uniquement** : couleurs, rayons, ombres et polices viennent des
   variables CSS (`src/app.css`, `src/lib/styles/tokens.css`), jamais de valeur
   en dur. Statuts : `src/lib/status.ts` ; robes : `src/lib/productStyles.ts` ; icônes :
-  `$lib/ui/icons` (y ajouter celle qui manque).
+  `#lib/ui/icons.ts` (y ajouter celle qui manque).
 - **Types de produit** : vins et huiles d’olive partagent les tables `product`,
   `lot`, `variety`, `producer`, `product_type`… (colonne `kind`). Le code
   suit ces noms (`Product`, `Lot`, `lotLabel`…) : « wine » ne désigne que la

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { IconInstagram, IconMail } from "$lib/ui/icons";
-  import { page } from "$app/stores";
+  import { IconInstagram, IconMail } from "#lib/ui/icons.ts";
+  import { page } from "$app/state";
 
-  let onContact = $derived($page.url.pathname === "/contact");
+  let onContact = $derived(page.url.pathname === "/contact");
 </script>
 
 <footer class="site-footer">

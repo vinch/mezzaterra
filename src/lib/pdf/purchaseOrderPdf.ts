@@ -1,7 +1,7 @@
-import { supabase } from "$lib/supabase";
-import { parseIsoDate } from "$lib/dates";
-import { lotProductLabel } from "$lib/products";
-import { LINE_ITEMS_SELECT } from "$lib/manageData";
+import { supabase } from "#lib/supabase.ts";
+import { parseIsoDate } from "#lib/dates.ts";
+import { lotProductLabel } from "#lib/products.ts";
+import { LINE_ITEMS_SELECT } from "#lib/manageData.ts";
 import { pdfFileSlug } from "./assets";
 import { downloadLineItemsPdf, pdfEur, type LineItemsPdf } from "./lineItemsPdf";
 

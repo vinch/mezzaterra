@@ -2,12 +2,12 @@
   import { onMount } from "svelte";
   import { flip } from "svelte/animate";
   import { fade } from "svelte/transition";
-  import { page } from "$app/stores";
-  import ProductCard from "$lib/components/site/ProductCard.svelte";
-  import ProducerLinkCard from "$lib/components/site/ProducerLinkCard.svelte";
-  import { combinedAvailability, fetchAvailability, firstAvailable, type AvailabilityOf } from "$lib/publicData";
-  import { fold } from "$lib/format";
-  import { kindCount, PRODUCT_KINDS, lotHref } from "$lib/productKinds";
+  import { page } from "$app/state";
+  import ProductCard from "#lib/components/site/ProductCard.svelte";
+  import ProducerLinkCard from "#lib/components/site/ProducerLinkCard.svelte";
+  import { combinedAvailability, fetchAvailability, firstAvailable, type AvailabilityOf } from "#lib/publicData.ts";
+  import { fold } from "#lib/format.ts";
+  import { kindCount, PRODUCT_KINDS, lotHref } from "#lib/productKinds.ts";
   import {
     compareLotsByStyle,
     groupFormats,
@@ -18,8 +18,8 @@
     productTitle,
     producerFlag,
     producerPlace,
-  } from "$lib/products";
-  import type { ProductStyleKey } from "$lib/productStyles";
+  } from "#lib/products.ts";
+  import type { ProductStyleKey } from "#lib/productStyles.ts";
 
   let { data } = $props();
 
@@ -85,7 +85,7 @@
   <title>{kind.catalogTitle} — Mezzaterra</title>
   <meta property="og:title" content="{kind.catalogTitle} — Mezzaterra" />
   <meta property="og:description" content={kind.catalogShare} />
-  <meta property="og:url" content={$page.url.href} />
+  <meta property="og:url" content={page.url.href} />
 </svelte:head>
 
 <section class="intro">

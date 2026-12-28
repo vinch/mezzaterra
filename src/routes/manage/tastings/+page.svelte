@@ -1,27 +1,27 @@
 <script lang="ts">
-  import { preventDefault } from "$lib/ui/events";
+  import { preventDefault } from "#lib/ui/events.ts";
 
-  import { NEW_ROW, supabase } from "$lib/supabase";
+  import { NEW_ROW, supabase } from "#lib/supabase.ts";
   import { onMount } from "svelte";
-  import { page } from "$app/stores";
-  import type { Customer, Tasting } from "$lib/types";
-  import Modal from "$lib/ui/Modal.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import IconButton from "$lib/ui/IconButton.svelte";
-  import type { MenuItem } from "$lib/ui/Menu.svelte";
-  import RowMenu from "$lib/ui/RowMenu.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import SortHeader from "$lib/ui/SortHeader.svelte";
-  import { sortedBy, type SortState } from "$lib/sort";
-  import Card from "$lib/ui/Card.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import LotAutocomplete from "$lib/components/manage/LotAutocomplete.svelte";
-  import CustomerAutocomplete from "$lib/components/manage/CustomerAutocomplete.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import Stepper from "$lib/ui/Stepper.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
+  import { page } from "$app/state";
+  import type { Customer, Tasting } from "#lib/types.ts";
+  import Modal from "#lib/ui/Modal.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import IconButton from "#lib/ui/IconButton.svelte";
+  import type { MenuItem } from "#lib/ui/Menu.svelte";
+  import RowMenu from "#lib/ui/RowMenu.svelte";
+  import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import SortHeader from "#lib/ui/SortHeader.svelte";
+  import { sortedBy, type SortState } from "#lib/sort.ts";
+  import Card from "#lib/ui/Card.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import LotAutocomplete from "#lib/components/manage/LotAutocomplete.svelte";
+  import CustomerAutocomplete from "#lib/components/manage/CustomerAutocomplete.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import Stepper from "#lib/ui/Stepper.svelte";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
   import {
     IconDownload,
     IconExternal,
@@ -32,16 +32,16 @@
     IconTrash,
     IconUsers,
     IconX,
-  } from "$lib/ui/icons";
-  import MoveButtons from "$lib/ui/MoveButtons.svelte";
-  import { compareCustomersByLabel, customerDisplayLabel, namesakeIds } from "$lib/customerDisplay";
-  import { fetchCustomers, fetchPickerLots } from "$lib/manageData";
-  import { errorMessage, latestOnly } from "$lib/async";
-  import { fetchTastingWithLots, onlineSeatsByCustomer, participantOrigin, placesLabel, seatsTaken, tastingTitle } from "$lib/publicData";
-  import { isoDateOnly, todayIso } from "$lib/dates";
-  import { formatDate, formatEUR } from "$lib/format";
-  import { countedEveningSales, salesLabel, sumSaleTotals } from "$lib/sales";
-  import { isDiscontinued, lotLabel } from "$lib/products";
+  } from "#lib/ui/icons.ts";
+  import MoveButtons from "#lib/ui/MoveButtons.svelte";
+  import { compareCustomersByLabel, customerDisplayLabel, namesakeIds } from "#lib/customerDisplay.ts";
+  import { fetchCustomers, fetchPickerLots } from "#lib/manageData.ts";
+  import { errorMessage, latestOnly } from "#lib/async.ts";
+  import { fetchTastingWithLots, onlineSeatsByCustomer, participantOrigin, placesLabel, seatsTaken, tastingTitle } from "#lib/publicData.ts";
+  import { isoDateOnly, todayIso } from "#lib/dates.ts";
+  import { formatDate, formatEUR } from "#lib/format.ts";
+  import { countedEveningSales, salesLabel, sumSaleTotals } from "#lib/sales.ts";
+  import { isDiscontinued, lotLabel } from "#lib/products.ts";
 
   type TastingRow = Tasting & {
     tasting_lot: { order: number; lot_id: string }[];
@@ -125,7 +125,7 @@
     if (failed) error = errorMessage(failed.reason);
     loading = false;
     /* /manage/tastings?id=… ouvre directement la dégustation (lien du tableau de bord, de Piloter). */
-    const linked = tastings.find((t) => t.id === $page.url.searchParams.get("id"));
+    const linked = tastings.find((t) => t.id === page.url.searchParams.get("id"));
     if (linked) void openEditModal(linked);
   });
 
@@ -140,7 +140,7 @@
         return;
       }
       /* jsPDF et qrcode ne sont chargés qu'au moment de générer les fiches. */
-      const { downloadTableCardsPdf } = await import("$lib/pdf/tableCardsPdf");
+      const { downloadTableCardsPdf } = await import("#lib/pdf/tableCardsPdf.ts");
       await downloadTableCardsPdf(res.tasting, res.lots, window.location.origin);
     } catch (e) {
       error = errorMessage(e);

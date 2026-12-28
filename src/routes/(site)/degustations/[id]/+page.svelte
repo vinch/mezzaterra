@@ -1,16 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { page } from "$app/stores";
-  import ProductModal from "$lib/components/site/ProductModal.svelte";
-  import ProductCard from "$lib/components/site/ProductCard.svelte";
-  import RegistrationForm from "$lib/components/site/RegistrationForm.svelte";
-  import { fetchAvailability, isPrivateTasting, TASTING_ADDRESS, tastingTitle, type AvailabilityOf } from "$lib/publicData";
-  import { buildIcs, daysAwayLabel, daysUntil, formatDateLong, formatTime, isLiveNow } from "$lib/dates";
-  import { downloadTextFile } from "$lib/download";
-  import { productStyle, productTitle } from "$lib/products";
-  import { formatEUR } from "$lib/format";
-  import type { Lot } from "$lib/types";
-  import { productsCount } from "$lib/productKinds";
+  import { page } from "$app/state";
+  import ProductModal from "#lib/components/site/ProductModal.svelte";
+  import ProductCard from "#lib/components/site/ProductCard.svelte";
+  import RegistrationForm from "#lib/components/site/RegistrationForm.svelte";
+  import { fetchAvailability, isPrivateTasting, TASTING_ADDRESS, tastingTitle, type AvailabilityOf } from "#lib/publicData.ts";
+  import { buildIcs, daysAwayLabel, daysUntil, formatDateLong, formatTime, isLiveNow } from "#lib/dates.ts";
+  import { downloadTextFile } from "#lib/download.ts";
+  import { productStyle, productTitle } from "#lib/products.ts";
+  import { formatEUR } from "#lib/format.ts";
+  import type { Lot } from "#lib/types.ts";
+  import { productsCount } from "#lib/productKinds.ts";
 
   let { data } = $props();
 
@@ -46,7 +46,7 @@
       time: t.start_time,
       location: address,
       description: t.description,
-      url: $page.url.href,
+      url: page.url.href,
     });
     downloadTextFile("degustation-mezzaterra.ics", ics, "text/calendar;charset=utf-8");
   }

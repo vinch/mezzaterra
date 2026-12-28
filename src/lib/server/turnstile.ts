@@ -1,11 +1,11 @@
-import { env } from "$env/dynamic/private";
+import { TURNSTILE_SECRET_KEY } from "$app/env/private";
 
 /**
  * Vérifie le jeton Cloudflare Turnstile (TURNSTILE_SECRET_KEY) ; toujours vrai si la clé n'est pas
  * définie (CAPTCHA désactivé). L'adresse du client est passée si l'adaptateur la connaît.
  */
 export async function verifyTurnstile(token: string, getClientAddress: () => string): Promise<boolean> {
-  const secret = env.TURNSTILE_SECRET_KEY;
+  const secret = TURNSTILE_SECRET_KEY;
   if (!secret) return true;
   if (!token) return false;
   let ip = "";

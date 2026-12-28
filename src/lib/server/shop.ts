@@ -1,11 +1,11 @@
 import type { Cookies } from "@sveltejs/kit";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "$lib/database.types";
-import { supabase } from "$lib/supabase";
-import { isUuid } from "$lib/publicData";
-import { toNumber } from "$lib/format";
-import { LOT_LABEL_SELECT, lotLabel } from "$lib/products";
-import { customerDisplayLabel } from "$lib/customerDisplay";
+import type { Database } from "#lib/database.types.ts";
+import { supabase } from "#lib/supabase.ts";
+import { isUuid } from "#lib/publicData.ts";
+import { toNumber } from "#lib/format.ts";
+import { LOT_LABEL_SELECT, lotLabel } from "#lib/products.ts";
+import { customerDisplayLabel } from "#lib/customerDisplay.ts";
 
 /**
  * Boutique en ligne : ouverte par l'interrupteur de /manage/shop, ou en aperçu pour qui a le cookie

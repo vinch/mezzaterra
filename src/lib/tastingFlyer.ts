@@ -1,4 +1,3 @@
-import { base } from "$app/paths";
 import { formatTime } from "./dates";
 import { TASTING_ADDRESS } from "./publicData";
 import { loadImage } from "./images";
@@ -65,9 +64,9 @@ export function formatFlyerPrice(price: number): string {
 
 async function loadFonts(): Promise<void> {
   const faces = [
-    new FontFace(FONT, `url(${base}/fonts/Inter-Regular.woff2)`, { weight: "400" }),
-    new FontFace(FONT, `url(${base}/fonts/Inter-Medium.woff2)`, { weight: "500" }),
-    new FontFace(FONT, `url(${base}/fonts/Inter-Bold.woff2)`, { weight: "700" }),
+    new FontFace(FONT, "url(/fonts/Inter-Regular.woff2)", { weight: "400" }),
+    new FontFace(FONT, "url(/fonts/Inter-Medium.woff2)", { weight: "500" }),
+    new FontFace(FONT, "url(/fonts/Inter-Bold.woff2)", { weight: "700" }),
   ];
   await Promise.all(
     faces.map(async (face) => {
@@ -79,9 +78,9 @@ async function loadFonts(): Promise<void> {
 
 export async function loadFlyerAssets(): Promise<FlyerAssets> {
   const [logo, photos, pin] = await Promise.all([
-    loadImage(`${base}/flyer/logo-text.svg`),
-    loadImage(`${base}/flyer/photos.jpg`),
-    loadImage(`${base}/flyer/pin.png`),
+    loadImage("/flyer/logo-text.svg"),
+    loadImage("/flyer/photos.jpg"),
+    loadImage("/flyer/pin.png"),
     loadFonts(),
   ]);
   return { logo, photos, pin };

@@ -1,4 +1,4 @@
-import type { ProductKind } from "$lib/productKinds";
+import type { ProductKind } from "#lib/productKinds.ts";
 import { IconGrape, IconOil, IconOlive, IconWine } from "./icons";
 
 type Icon = typeof IconWine;

@@ -1,4 +1,5 @@
-import { redirect, type Handle } from "@sveltejs/kit";
+import { redirect } from "@sveltejs/kit";
+import type { Handle } from "@sveltejs/kit/hooks";
 
 /** Anciennes adresses : les favoris, les liens des e-mails envoyés et les QR codes imprimés restent valides. */
 const MOVED: [from: string, to: string][] = [

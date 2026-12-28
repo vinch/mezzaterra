@@ -1,7 +1,7 @@
 <script lang="ts">
   import Menu from "./Menu.svelte";
   import StatusBadge from "./StatusBadge.svelte";
-  import { canChangeStatus, statusMenuItems, type StatusKind } from "$lib/status";
+  import { canChangeStatus, statusMenuItems, type StatusKind } from "#lib/status.ts";
 
   /**
    * Badge de statut qui ouvre le menu des transitions permises (statusMenuItems de status.ts) ;

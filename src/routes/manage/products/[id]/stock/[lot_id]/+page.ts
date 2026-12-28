@@ -1,5 +1,5 @@
-import { supabase } from "$lib/supabase";
-import { lotStock } from "$lib/manageData";
+import { supabase } from "#lib/supabase.ts";
+import { lotStock } from "#lib/manageData.ts";
 import type { PageLoad } from "./$types";
 
 export const load: PageLoad = async ({ params }) => {

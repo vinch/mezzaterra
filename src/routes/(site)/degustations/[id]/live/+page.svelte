@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { preventDefault } from "$lib/ui/events";
+  import { preventDefault } from "#lib/ui/events.ts";
   import { onDestroy, onMount } from "svelte";
   import { fade, fly } from "svelte/transition";
   import type { RealtimeChannel } from "@supabase/supabase-js";
-  import { supabase } from "$lib/supabase";
-  import ProductBottle from "$lib/components/site/ProductBottle.svelte";
-  import GlassProgress from "$lib/components/site/GlassProgress.svelte";
-  import StarRating from "$lib/components/site/StarRating.svelte";
-  import CaveSheet from "$lib/components/site/CaveSheet.svelte";
-  import QtyStepper from "$lib/components/site/QtyStepper.svelte";
-  import FavoriteToggle from "$lib/components/site/FavoriteToggle.svelte";
-  import { tastingTitle } from "$lib/publicData";
-  import { daysUntil, formatDateLong, productsRevealed } from "$lib/dates";
+  import { supabase } from "#lib/supabase.ts";
+  import ProductBottle from "#lib/components/site/ProductBottle.svelte";
+  import GlassProgress from "#lib/components/site/GlassProgress.svelte";
+  import StarRating from "#lib/components/site/StarRating.svelte";
+  import CaveSheet from "#lib/components/site/CaveSheet.svelte";
+  import QtyStepper from "#lib/components/site/QtyStepper.svelte";
+  import FavoriteToggle from "#lib/components/site/FavoriteToggle.svelte";
+  import { tastingTitle } from "#lib/publicData.ts";
+  import { daysUntil, formatDateLong, productsRevealed } from "#lib/dates.ts";
   import {
     varietiesText,
     styleLabel,
@@ -21,10 +21,10 @@
     productStyle,
     productSubtitle,
     productTitle,
-  } from "$lib/products";
-  import { kindInfo } from "$lib/productKinds";
-  import { formatEUR } from "$lib/format";
-  import { isValidEmail } from "$lib/contact";
+  } from "#lib/products.ts";
+  import { kindInfo } from "#lib/productKinds.ts";
+  import { formatEUR } from "#lib/format.ts";
+  import { isValidEmail } from "#lib/contact.ts";
   import {
     clampPosition,
     createPreorderSync,
@@ -42,9 +42,9 @@
     saveProfile,
     type GuestProfile,
     type LocalRating,
-  } from "$lib/live";
-  import { deletePhoto, exportPhoto, loadPhotos, savePhoto, shrinkPhoto } from "$lib/livePhotos";
-  import { IconCamera, IconShare } from "$lib/ui/icons";
+  } from "#lib/live.ts";
+  import { deletePhoto, exportPhoto, loadPhotos, savePhoto, shrinkPhoto } from "#lib/livePhotos.ts";
+  import { IconCamera, IconShare } from "#lib/ui/icons.ts";
 
   let { data } = $props();
 

@@ -1,19 +1,19 @@
 <script lang="ts">
-  import { downloadBlob } from "$lib/download";
-  import { errorMessage } from "$lib/async";
+  import { downloadBlob } from "#lib/download.ts";
+  import { errorMessage } from "#lib/async.ts";
   import { onMount } from "svelte";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import { supabase } from "$lib/supabase";
-  import { addDaysIso, todayIso } from "$lib/dates";
-  import { isPrivateTasting } from "$lib/publicData";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import { supabase } from "#lib/supabase.ts";
+  import { addDaysIso, todayIso } from "#lib/dates.ts";
+  import { isPrivateTasting } from "#lib/publicData.ts";
   import {
     FLYER_WIDTH,
     FLYER_HEIGHT,
     loadFlyerAssets,
     drawTastingFlyer,
     type FlyerAssets,
-  } from "$lib/tastingFlyer";
+  } from "#lib/tastingFlyer.ts";
 
   let canvasEl = $state<HTMLCanvasElement | null>(null);
   let assets = $state<FlyerAssets | null>(null);

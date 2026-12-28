@@ -1,4 +1,4 @@
-import { fold } from "$lib/format";
+import { fold } from "#lib/format.ts";
 
 /**
  * Recherche tolérante pour les noms dictés à la voix, que la transcription écrit comme ils sonnent

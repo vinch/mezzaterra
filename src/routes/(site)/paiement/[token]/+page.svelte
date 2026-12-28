@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { formatEUR } from "$lib/format";
-  import { ONLINE_PAYMENT_METHODS } from "$lib/paymentMethods";
+  import { formatEUR } from "#lib/format.ts";
+  import { ONLINE_PAYMENT_METHODS } from "#lib/paymentMethods.ts";
   import type { ActionData, PageData } from "./$types";
 
   let { data, form }: { data: PageData; form: ActionData } = $props();

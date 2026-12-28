@@ -1,4 +1,4 @@
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 
 /** localStorage du visiteur, sans erreur : valeur par défaut côté serveur, si absente ou illisible. */
 export function readLocal<T>(key: string, fallback: T): T {

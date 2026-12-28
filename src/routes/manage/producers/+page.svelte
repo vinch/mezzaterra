@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import RefCrudPage from "$lib/components/manage/RefCrudPage.svelte";
-  import { COUNTRY_COLUMN, countryOptions, regionOptions } from "$lib/components/manage/refCrud";
-  import { fetchCountries, fetchRegions } from "$lib/manageData";
-  import type { Country, Region } from "$lib/types";
-  import { instagramAccount, producerInstagram } from "$lib/products";
+  import RefCrudPage from "#lib/components/manage/RefCrudPage.svelte";
+  import { COUNTRY_COLUMN, countryOptions, regionOptions } from "#lib/components/manage/refCrud.ts";
+  import { fetchCountries, fetchRegions } from "#lib/manageData.ts";
+  import type { Country, Region } from "#lib/types.ts";
+  import { instagramAccount, producerInstagram } from "#lib/products.ts";
 
   let countries = $state<Country[]>([]);
   let regions = $state<Region[]>([]);

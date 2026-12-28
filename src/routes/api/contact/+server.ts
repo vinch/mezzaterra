@@ -1,10 +1,10 @@
-import { json, error } from "@sveltejs/kit";
-import { env } from "$env/dynamic/private";
+import { error } from "@sveltejs/kit";
+import { RESEND_API_KEY } from "$app/env/private";
 import type { RequestHandler } from "./$types";
-import { CONTACT_MIN_FILL_MS, cleanText, contactReason } from "$lib/contact";
-import { EMAIL_COLORS as C, contactFrom, contactTo, emailEyebrow, emailLayout, escapeHtml, isValidEmail, resendPost } from "$lib/server/email";
-import { supabaseAdmin } from "$lib/server/supabaseAdmin";
-import { verifyTurnstile } from "$lib/server/turnstile";
+import { CONTACT_MIN_FILL_MS, cleanText, contactReason } from "#lib/contact.ts";
+import { EMAIL_COLORS as C, contactFrom, contactTo, emailEyebrow, emailLayout, escapeHtml, isValidEmail, resendPost } from "#lib/server/email.ts";
+import { supabaseAdmin } from "#lib/server/supabaseAdmin.ts";
+import { verifyTurnstile } from "#lib/server/turnstile.ts";
 
 /**
  * Formulaire de contact public → message enregistré (gestion, page Demandes) et email via Resend
@@ -21,7 +21,7 @@ import { verifyTurnstile } from "$lib/server/turnstile";
 const MAX_MESSAGE = 5000;
 
 function enabled(): boolean {
-  return Boolean(env.RESEND_API_KEY && contactFrom());
+  return Boolean(RESEND_API_KEY && contactFrom());
 }
 
 function renderHtml(rows: [string, string][], message: string): string {
@@ -45,7 +45,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 
   /* Pièges à robots : champ invisible rempli ou formulaire envoyé trop vite → on ignore sans le dire. */
   const elapsed = typeof body.elapsed === "number" ? body.elapsed : 0;
-  if (cleanText(body.website) || elapsed < CONTACT_MIN_FILL_MS) return json({ ok: true });
+  if (cleanText(body.website) || elapsed < CONTACT_MIN_FILL_MS) return Response.json({ ok: true });
 
   const reason = contactReason(cleanText(body.reason)) ?? contactReason("autre")!;
   const firstName = cleanText(body.firstName, 80);
@@ -90,7 +90,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     : Promise.resolve(false);
 
   if (!enabled()) {
-    if (await save) return json({ ok: true });
+    if (await save) return Response.json({ ok: true });
     throw error(503, "Envoi d'emails non configuré (RESEND_API_KEY / CONTACT_FROM)");
   }
 
@@ -122,5 +122,5 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     if (!saved) throw error(502, "L’envoi a échoué. Merci de réessayer dans un instant.");
     console.error(`Email de contact non envoyé (message enregistré dans Demandes) : ${failure}`);
   }
-  return json({ ok: true });
+  return Response.json({ ok: true });
 };

@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { json, error } from "@sveltejs/kit";
+import { error } from "@sveltejs/kit";
 import { createClient } from "@supabase/supabase-js";
-import { env as publicEnv } from "$env/dynamic/public";
-import { env } from "$env/dynamic/private";
+import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY } from "$app/env/public";
+import { RESEND_API_KEY, CAMPAIGN_FROM } from "$app/env/private";
 import type { RequestHandler } from "./$types";
-import type { Database } from "$lib/database.types";
-import { EMAIL_COLORS as C, emailLayout, escapeHtml, isValidEmail, resendPost } from "$lib/server/email";
-import { SITE_URL } from "$lib/contact";
+import type { Database } from "#lib/database.types.ts";
+import { EMAIL_COLORS as C, emailLayout, escapeHtml, isValidEmail, resendPost } from "#lib/server/email.ts";
+import { SITE_URL } from "#lib/contact.ts";
 
 /**
  * Envoi de campagnes email via Resend (https://resend.com).
@@ -21,7 +21,7 @@ const MAX_RECIPIENTS = 500;
 const BATCH_SIZE = 100;
 
 function enabled(): boolean {
-  return Boolean(env.RESEND_API_KEY && env.CAMPAIGN_FROM);
+  return Boolean(RESEND_API_KEY && CAMPAIGN_FROM);
 }
 
 /** Texte brut → HTML sobre aux couleurs Mezzaterra (liens cliquables, paragraphes). */
@@ -59,8 +59,8 @@ function idempotencyKey(payload: unknown): string {
 async function adminClient(request: Request) {
   const auth = request.headers.get("authorization") || "";
   if (!auth.toLowerCase().startsWith("bearer ")) throw error(401, "Non authentifié");
-  const url = publicEnv.PUBLIC_SUPABASE_URL;
-  const key = publicEnv.PUBLIC_SUPABASE_ANON_KEY;
+  const url = PUBLIC_SUPABASE_URL;
+  const key = PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) throw error(500, "Configuration Supabase manquante");
   const client = createClient<Database>(url, key, {
     global: { headers: { Authorization: auth } },
@@ -71,7 +71,7 @@ async function adminClient(request: Request) {
   return client;
 }
 
-export const GET: RequestHandler = async () => json({ enabled: enabled() });
+export const GET: RequestHandler = async () => Response.json({ enabled: enabled() });
 
 export const POST: RequestHandler = async ({ request, url }) => {
   if (!enabled()) throw error(503, "Envoi d'emails non configuré (RESEND_API_KEY / CAMPAIGN_FROM)");
@@ -121,7 +121,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
     const payload = chunk.map((r) => {
       const unsubscribeUrl = `${SITE_URL}/desinscription?t=${r.token}`;
       return {
-        from: env.CAMPAIGN_FROM,
+        from: CAMPAIGN_FROM,
         to: [r.recipient_email],
         subject,
         text: `${text}\n\n—\nSe désinscrire : ${unsubscribeUrl}`,
@@ -153,5 +153,5 @@ export const POST: RequestHandler = async ({ request, url }) => {
     }
   }
 
-  return json({ sent, failed, failures, skipped });
+  return Response.json({ sent, failed, failures, skipped });
 };

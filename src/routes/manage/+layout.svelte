@@ -1,16 +1,16 @@
 <script lang="ts">
-  import "$lib/styles/manage-shared.css";
-  import { supabase } from "$lib/supabase";
-  import { countNewRequests } from "$lib/wishes";
-  import { readLocal, writeLocal } from "$lib/storage";
+  import "#lib/styles/manage-shared.css";
+  import { supabase } from "#lib/supabase.ts";
+  import { countNewRequests } from "#lib/wishes.ts";
+  import { readLocal, writeLocal } from "#lib/storage.ts";
   import { afterNavigate, goto } from "$app/navigation";
   import { onMount, setContext, type Snippet } from "svelte";
   import { writable } from "svelte/store";
-  import { page } from "$app/stores";
-  import CommandPalette from "$lib/components/manage/CommandPalette.svelte";
-  import Sidebar, { isActiveLink, type NavSection } from "$lib/ui/Sidebar.svelte";
-  import IconButton from "$lib/ui/IconButton.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
+  import { page } from "$app/state";
+  import CommandPalette from "#lib/components/manage/CommandPalette.svelte";
+  import Sidebar, { isActiveLink, type NavSection } from "#lib/ui/Sidebar.svelte";
+  import IconButton from "#lib/ui/IconButton.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
   import {
     IconBox,
     IconCastle,
@@ -39,7 +39,7 @@
     IconUsers,
     IconVariety,
     IconX,
-  } from "$lib/ui/icons";
+  } from "#lib/ui/icons.ts";
   import IconPlate from "@lucide/svelte/icons/utensils-crossed";
   interface Props {
     children?: Snippet;
@@ -125,7 +125,7 @@
 
   let allLinks = $derived(sections.flatMap((s) => s.links));
   /* Pilotage en direct : plein écran sur mobile (il a son propre en-tête et sa barre « Vin suivant »). */
-  let immersive = $derived(/^\/manage\/tastings\/[^/]+\/live$/.test($page.url.pathname));
+  let immersive = $derived(/^\/manage\/tastings\/[^/]+\/live$/.test(page.url.pathname));
 
   /* Barre d'onglets mobile. */
   let tabs = $derived([
@@ -135,7 +135,8 @@
     { href: "/manage/customers", label: "Clients", icon: IconUsers },
   ]);
 
-  afterNavigate(() => {
+  afterNavigate(({ shallow }) => {
+    if (shallow) return;
     moreOpen = false;
     void refreshCounts();
   });
@@ -149,8 +150,8 @@
   /** Sans session : page de connexion (en retenant la page demandée) ; connecté : page retenue, s'il y en a une. */
   function routeForUser(user: unknown) {
     if (!user) {
-      if ($page.url.pathname === "/manage") return;
-      writeLocal(AFTER_LOGIN_KEY, { path: $page.url.pathname + $page.url.search, at: Date.now() });
+      if (page.url.pathname === "/manage") return;
+      writeLocal(AFTER_LOGIN_KEY, { path: page.url.pathname + page.url.search, at: Date.now() });
       goto("/manage");
       return;
     }
@@ -248,7 +249,7 @@
     <div class="sidebar-slot">
       <Sidebar
         {sections}
-        path={$page.url.pathname}
+        path={page.url.pathname}
         email={$userStore?.email ?? ""}
         onsearch={() => (paletteOpen = true)}
         onlogout={handleLogout}
@@ -269,7 +270,7 @@
       <main class="main-content">
         <!-- Une page par chemin : sans ce key, aller d'un client, d'un lot ou d'une
              dégustation à un autre (⌘K) réutilisait la page, encore liée au précédent. -->
-        {#key $page.url.pathname}
+        {#key page.url.pathname}
           {@render children?.()}
         {/key}
       </main>
@@ -280,8 +281,8 @@
         <a
           href={tab.href}
           class="tab"
-          class:active={isActiveLink(tab.href, $page.url.pathname) && !moreOpen}
-          aria-current={isActiveLink(tab.href, $page.url.pathname) ? "page" : undefined}
+          class:active={isActiveLink(tab.href, page.url.pathname) && !moreOpen}
+          aria-current={isActiveLink(tab.href, page.url.pathname) ? "page" : undefined}
         >
           <span class="tab-icon">
             <tab.icon size={22} strokeWidth={1.75} aria-hidden="true" />
@@ -308,7 +309,7 @@
   <CommandPalette bind:open={paletteOpen} pages={allLinks} />
 {:else}
   <div class="app">
-    {#key $page.url.pathname}
+    {#key page.url.pathname}
       {@render children?.()}
     {/key}
   </div>

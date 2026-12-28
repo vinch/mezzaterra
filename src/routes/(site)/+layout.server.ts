@@ -1,5 +1,5 @@
-import { fetchCatalogKinds } from "$lib/publicData";
-import { shopState } from "$lib/server/shop";
+import { fetchCatalogKinds } from "#lib/publicData.ts";
+import { shopState } from "#lib/server/shop.ts";
 import type { LayoutServerLoad } from "./$types";
 
 /* Catalogues de la navigation publique (« Nos huiles » dès qu'il y en a) et état de la boutique en

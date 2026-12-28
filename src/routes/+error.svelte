@@ -1,12 +1,12 @@
 <script lang="ts">
-  import "$lib/styles/site.css";
-  import { page } from "$app/stores";
-  import SiteFooter from "$lib/components/SiteFooter.svelte";
-  import ErrorView from "$lib/components/site/ErrorView.svelte";
+  import "#lib/styles/site.css";
+  import { page } from "$app/state";
+  import SiteFooter from "#lib/components/SiteFooter.svelte";
+  import ErrorView from "#lib/components/site/ErrorView.svelte";
 </script>
 
 <svelte:head>
-  <title>{$page.status === 404 ? "Page introuvable" : "Erreur"} — Mezzaterra</title>
+  <title>{page.status === 404 ? "Page introuvable" : "Erreur"} — Mezzaterra</title>
   <meta name="robots" content="noindex" />
 </svelte:head>
 
@@ -14,8 +14,8 @@
 <div class="page">
   <main>
     <ErrorView
-      status={$page.status}
-      message={$page.error?.message ?? ""}
+      status={page.status}
+      message={page.error?.message ?? ""}
       withLogo
       links={[
         { href: "/", label: "Retour à l’accueil" },

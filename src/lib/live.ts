@@ -1,4 +1,4 @@
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 import { updated } from "$app/state";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { escapeLike, fetchAllRows, supabase } from "./supabase";

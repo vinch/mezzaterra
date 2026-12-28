@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { daysAwayLabel, daysUntil, formatDayMonth, formatDateLong, formatTime, isLiveNow } from "$lib/dates";
-  import { tastingTitle } from "$lib/publicData";
-  import { formatEUR } from "$lib/format";
-  import { contactHref } from "$lib/contact";
-  import { productsCount } from "$lib/productKinds";
+  import { daysAwayLabel, daysUntil, formatDayMonth, formatDateLong, formatTime, isLiveNow } from "#lib/dates.ts";
+  import { tastingTitle } from "#lib/publicData.ts";
+  import { formatEUR } from "#lib/format.ts";
+  import { contactHref } from "#lib/contact.ts";
+  import { productsCount } from "#lib/productKinds.ts";
 
   let { data } = $props();
 

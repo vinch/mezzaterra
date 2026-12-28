@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { page } from "$app/stores";
-  import { contactHref } from "$lib/contact";
-  import { cart } from "$lib/cart.svelte";
-  import { DEFAULT_KIND, PRODUCT_KINDS, type ProductKind } from "$lib/productKinds";
+  import { page } from "$app/state";
+  import { contactHref } from "#lib/contact.ts";
+  import { cart } from "#lib/cart.svelte.ts";
+  import { DEFAULT_KIND, PRODUCT_KINDS, type ProductKind } from "#lib/productKinds.ts";
 
   interface Props {
     /** Catalogues à proposer (`fetchCatalogKinds`) : les vins, puis les huiles s'il y en a. */
@@ -29,7 +29,7 @@
     })),
   ]);
 
-  let path = $derived($page.url.pathname);
+  let path = $derived(page.url.pathname);
 </script>
 
 <nav class="site-nav" aria-label="Navigation principale">

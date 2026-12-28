@@ -1,38 +1,38 @@
 <script lang="ts">
-  import { preventDefault } from "$lib/ui/events";
+  import { preventDefault } from "#lib/ui/events.ts";
 
-  import { NEW_ROW, supabase } from "$lib/supabase";
+  import { NEW_ROW, supabase } from "#lib/supabase.ts";
   import { onMount } from "svelte";
-  import { invalidateAll } from "$app/navigation";
+  import { refreshAll } from "$app/navigation";
   import type { PageData } from "./$types";
-  import Modal from "$lib/ui/Modal.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import IconButton from "$lib/ui/IconButton.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import StatusBadge from "$lib/ui/StatusBadge.svelte";
-  import type { MenuItem } from "$lib/ui/Menu.svelte";
-  import StatusMenuBadge from "$lib/ui/StatusMenuBadge.svelte";
-  import RowMenu from "$lib/ui/RowMenu.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import SortHeader from "$lib/ui/SortHeader.svelte";
-  import { sortedBy, type SortState } from "$lib/sort";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import Select from "$lib/ui/Select.svelte";
-  import { IconClipboard, IconDownload, IconEye, IconPencil, IconPlus, IconTrash } from "$lib/ui/icons";
-  import { isEditable, statusRank } from "$lib/status";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import LotAutocomplete from "$lib/components/manage/LotAutocomplete.svelte";
-  import { fetchLineItems, fetchPickerLots, LINE_ITEMS_SELECT } from "$lib/manageData";
-  import { errorMessage, latestOnly } from "$lib/async";
-  import { isoDateOnly, todayIso } from "$lib/dates";
-  import type { OrderPdfLanguage } from "$lib/pdf/purchaseOrderPdf";
-  import { formatDate, formatEUR, toNumber } from "$lib/format";
-  import { lineTotal } from "$lib/analytics";
-  import { itemsSubtotal } from "$lib/sales";
-  import { isDiscontinued, lotProductLabel } from "$lib/products";
+  import Modal from "#lib/ui/Modal.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import IconButton from "#lib/ui/IconButton.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import StatusBadge from "#lib/ui/StatusBadge.svelte";
+  import type { MenuItem } from "#lib/ui/Menu.svelte";
+  import StatusMenuBadge from "#lib/ui/StatusMenuBadge.svelte";
+  import RowMenu from "#lib/ui/RowMenu.svelte";
+  import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import SortHeader from "#lib/ui/SortHeader.svelte";
+  import { sortedBy, type SortState } from "#lib/sort.ts";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import Select from "#lib/ui/Select.svelte";
+  import { IconClipboard, IconDownload, IconEye, IconPencil, IconPlus, IconTrash } from "#lib/ui/icons.ts";
+  import { isEditable, statusRank } from "#lib/status.ts";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import LotAutocomplete from "#lib/components/manage/LotAutocomplete.svelte";
+  import { fetchLineItems, fetchPickerLots, LINE_ITEMS_SELECT } from "#lib/manageData.ts";
+  import { errorMessage, latestOnly } from "#lib/async.ts";
+  import { isoDateOnly, todayIso } from "#lib/dates.ts";
+  import type { OrderPdfLanguage } from "#lib/pdf/purchaseOrderPdf.ts";
+  import { formatDate, formatEUR, toNumber } from "#lib/format.ts";
+  import { lineTotal } from "#lib/analytics.ts";
+  import { itemsSubtotal } from "#lib/sales.ts";
+  import { isDiscontinued, lotProductLabel } from "#lib/products.ts";
 
   interface Props {
     data: PageData;
@@ -50,7 +50,7 @@
   /* Par défaut, la plus récente d'abord (ordre du chargement). */
   let sort = $state<SortState<keyof typeof SORT_VALUES>>({ key: "date", dir: "desc" });
   let sortedOrders = $derived(sortedBy(orders, sort, SORT_VALUES));
-  /* Rechargés par invalidateAll() après une création, une modification ou une suppression. */
+  /* Rechargés par refreshAll() après une création, une modification ou une suppression. */
   let suppliers: any[] = $derived(data.suppliers);
   /** Catalogue du formulaire, lu en arrière-plan : la liste s'affiche sans l'attendre. */
   let lots = $state.raw<any[]>([]);
@@ -240,7 +240,7 @@
 
     error = "";
     closeForm();
-    await invalidateAll();
+    await refreshAll();
   }
 
   async function updateOrderStatus(orderId: string, newStatus: string) {
@@ -289,7 +289,7 @@
     }
 
     error = "";
-    await invalidateAll();
+    await refreshAll();
   }
 
   const LANGUAGES: [OrderPdfLanguage, string][] = [
@@ -313,7 +313,7 @@
     exportingPdf = true;
     try {
       /* jsPDF n'est chargé qu'au moment de générer le document. */
-      const { downloadOrderPdf } = await import("$lib/pdf/purchaseOrderPdf");
+      const { downloadOrderPdf } = await import("#lib/pdf/purchaseOrderPdf.ts");
       await downloadOrderPdf(orderId, lang);
     } catch (err) {
       error = `Erreur lors de la génération du PDF : ${errorMessage(err)}`;

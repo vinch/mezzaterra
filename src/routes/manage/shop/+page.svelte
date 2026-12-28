@@ -1,24 +1,24 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { errorMessage } from "$lib/async";
-  import { supabase } from "$lib/supabase";
-  import { formatDate, formatEUR, toNumber } from "$lib/format";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import StatusBadge from "$lib/ui/StatusBadge.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import SortHeader from "$lib/ui/SortHeader.svelte";
-  import { sortedBy, type SortState } from "$lib/sort";
-  import { statusRank } from "$lib/status";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import AddressInput from "$lib/ui/AddressInput.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import { IconExternal } from "$lib/ui/icons";
-  import type { Tables } from "$lib/database.types";
-  import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "$lib/paymentMethods";
+  import { errorMessage } from "#lib/async.ts";
+  import { supabase } from "#lib/supabase.ts";
+  import { formatDate, formatEUR, toNumber } from "#lib/format.ts";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import StatusBadge from "#lib/ui/StatusBadge.svelte";
+  import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import SortHeader from "#lib/ui/SortHeader.svelte";
+  import { sortedBy, type SortState } from "#lib/sort.ts";
+  import { statusRank } from "#lib/status.ts";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import AddressInput from "#lib/ui/AddressInput.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import { IconExternal } from "#lib/ui/icons.ts";
+  import type { Tables } from "#lib/database.types.ts";
+  import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "#lib/paymentMethods.ts";
 
   /**
    * Boutique en ligne : l'interrupteur qui l'ouvre au public, le lien d'aperçu pour la tester avant,

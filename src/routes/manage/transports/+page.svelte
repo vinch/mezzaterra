@@ -1,32 +1,32 @@
 <script lang="ts">
-  import { preventDefault } from "$lib/ui/events";
+  import { preventDefault } from "#lib/ui/events.ts";
 
-  import { supabase } from "$lib/supabase";
-  import { invalidateAll } from "$app/navigation";
+  import { supabase } from "#lib/supabase.ts";
+  import { refreshAll } from "$app/navigation";
   import type { PageData } from "./$types";
-  import Modal from "$lib/ui/Modal.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import StatusBadge from "$lib/ui/StatusBadge.svelte";
-  import type { MenuItem } from "$lib/ui/Menu.svelte";
-  import StatusMenuBadge from "$lib/ui/StatusMenuBadge.svelte";
-  import RowMenu from "$lib/ui/RowMenu.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import SortHeader from "$lib/ui/SortHeader.svelte";
-  import { sortedBy, type SortState } from "$lib/sort";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import Select from "$lib/ui/Select.svelte";
-  import { IconClipboard, IconEye, IconPencil, IconPlus, IconRoute, IconTrash } from "$lib/ui/icons";
-  import { isEditable, statusRank } from "$lib/status";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import { LINE_ITEMS_SELECT } from "$lib/manageData";
-  import { isoDateOnly } from "$lib/dates";
-  import { errorMessage, latestOnly } from "$lib/async";
-  import { formatDate, formatEUR, toNumberOrNull } from "$lib/format";
-  import { lineTotal } from "$lib/analytics";
-  import { lotProductLabel } from "$lib/products";
+  import Modal from "#lib/ui/Modal.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import StatusBadge from "#lib/ui/StatusBadge.svelte";
+  import type { MenuItem } from "#lib/ui/Menu.svelte";
+  import StatusMenuBadge from "#lib/ui/StatusMenuBadge.svelte";
+  import RowMenu from "#lib/ui/RowMenu.svelte";
+  import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import SortHeader from "#lib/ui/SortHeader.svelte";
+  import { sortedBy, type SortState } from "#lib/sort.ts";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import Select from "#lib/ui/Select.svelte";
+  import { IconClipboard, IconEye, IconPencil, IconPlus, IconRoute, IconTrash } from "#lib/ui/icons.ts";
+  import { isEditable, statusRank } from "#lib/status.ts";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import { LINE_ITEMS_SELECT } from "#lib/manageData.ts";
+  import { isoDateOnly } from "#lib/dates.ts";
+  import { errorMessage, latestOnly } from "#lib/async.ts";
+  import { formatDate, formatEUR, toNumberOrNull } from "#lib/format.ts";
+  import { lineTotal } from "#lib/analytics.ts";
+  import { lotProductLabel } from "#lib/products.ts";
 
   interface Props {
     data: PageData;
@@ -48,7 +48,7 @@
   /* Par défaut, le départ le plus récent d'abord, comme au chargement. */
   let sort = $state<SortState<keyof typeof SORT_VALUES>>({ key: "departure", dir: "desc" });
   let sortedTransports = $derived(sortedBy(transports, sort, SORT_VALUES));
-  /* Rechargés par invalidateAll() après une création, une modification ou une suppression. */
+  /* Rechargés par refreshAll() après une création, une modification ou une suppression. */
   let transporters: any[] = $derived(data.transporters);
   let error = $state("");
   /** Modale unique création / édition (`editingTransport` les distingue). */
@@ -138,7 +138,7 @@
 
     error = "";
     closeForm();
-    await invalidateAll();
+    await refreshAll();
   }
 
   /** Appelée après confirmation via le ConfirmDialog. */
@@ -151,7 +151,7 @@
     }
 
     error = "";
-    await invalidateAll();
+    await refreshAll();
   }
 
   /* Statut et entrée en stock à la livraison en une transaction (fonction SQL set_transport_status). */
@@ -252,7 +252,7 @@
 
     error = "";
     closeOrdersModal();
-    await invalidateAll();
+    await refreshAll();
   }
 
   /** Livré ou annulé : seul le détail reste. */

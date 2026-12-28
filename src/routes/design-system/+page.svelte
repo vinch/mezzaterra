@@ -4,38 +4,38 @@
    * les classes utilitaires. Page publique sans données (consultable sans connexion, non indexée).
    * Tout nouveau composant partagé y est ajouté.
    */
-  import "$lib/styles/manage-shared.css";
+  import "#lib/styles/manage-shared.css";
   import { onMount } from "svelte";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import AddressInput from "$lib/ui/AddressInput.svelte";
-  import AmountTypeInput from "$lib/ui/AmountTypeInput.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import Combobox, { type ComboOption } from "$lib/ui/Combobox.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import CopyField from "$lib/ui/CopyField.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import SortHeader from "$lib/ui/SortHeader.svelte";
-  import { sortedBy, type SortState } from "$lib/sort";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import IconButton from "$lib/ui/IconButton.svelte";
-  import KpiCard from "$lib/ui/KpiCard.svelte";
-  import type { MenuItem } from "$lib/ui/Menu.svelte";
-  import Modal from "$lib/ui/Modal.svelte";
-  import MoveButtons from "$lib/ui/MoveButtons.svelte";
-  import PageHeader from "$lib/ui/PageHeader.svelte";
-  import RowMenu from "$lib/ui/RowMenu.svelte";
-  import Select from "$lib/ui/Select.svelte";
-  import Sidebar, { type NavSection } from "$lib/ui/Sidebar.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import StatusBadge from "$lib/ui/StatusBadge.svelte";
-  import StatusMenuBadge from "$lib/ui/StatusMenuBadge.svelte";
-  import Stepper from "$lib/ui/Stepper.svelte";
-  import StockBadge from "$lib/ui/StockBadge.svelte";
-  import Tabs from "$lib/ui/Tabs.svelte";
-  import StyleDot from "$lib/ui/StyleDot.svelte";
-  import * as icons from "$lib/ui/icons";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import AddressInput from "#lib/ui/AddressInput.svelte";
+  import AmountTypeInput from "#lib/ui/AmountTypeInput.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import Combobox, { type ComboOption } from "#lib/ui/Combobox.svelte";
+  import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
+  import CopyField from "#lib/ui/CopyField.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import SortHeader from "#lib/ui/SortHeader.svelte";
+  import { sortedBy, type SortState } from "#lib/sort.ts";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import IconButton from "#lib/ui/IconButton.svelte";
+  import KpiCard from "#lib/ui/KpiCard.svelte";
+  import type { MenuItem } from "#lib/ui/Menu.svelte";
+  import Modal from "#lib/ui/Modal.svelte";
+  import MoveButtons from "#lib/ui/MoveButtons.svelte";
+  import PageHeader from "#lib/ui/PageHeader.svelte";
+  import RowMenu from "#lib/ui/RowMenu.svelte";
+  import Select from "#lib/ui/Select.svelte";
+  import Sidebar, { type NavSection } from "#lib/ui/Sidebar.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import StatusBadge from "#lib/ui/StatusBadge.svelte";
+  import StatusMenuBadge from "#lib/ui/StatusMenuBadge.svelte";
+  import Stepper from "#lib/ui/Stepper.svelte";
+  import StockBadge from "#lib/ui/StockBadge.svelte";
+  import Tabs from "#lib/ui/Tabs.svelte";
+  import StyleDot from "#lib/ui/StyleDot.svelte";
+  import * as icons from "#lib/ui/icons.ts";
   import {
     IconBox,
     IconCheck,
@@ -50,18 +50,18 @@
     IconSearch,
     IconTrash,
     IconUsers,
-  } from "$lib/ui/icons";
-  import { preventDefault } from "$lib/ui/events";
+  } from "#lib/ui/icons.ts";
+  import { preventDefault } from "#lib/ui/events.ts";
   import {
     KIND_META,
     STATUS_META,
     canChangeStatus,
     type SaleStatus,
     type StatusKind,
-  } from "$lib/status";
-  import { allProductStyles } from "$lib/productStyles";
-  import { formatEUR } from "$lib/format";
-  import { DEFAULT_KIND, PRODUCT_KIND_LIST, type ProductKind } from "$lib/productKinds";
+  } from "#lib/status.ts";
+  import { allProductStyles } from "#lib/productStyles.ts";
+  import { formatEUR } from "#lib/format.ts";
+  import { DEFAULT_KIND, PRODUCT_KIND_LIST, type ProductKind } from "#lib/productKinds.ts";
 
   const SECTIONS = [
     ["principes", "Principes"],
@@ -239,7 +239,7 @@
             <li><strong>Confirmations</strong> par <code>ConfirmDialog</code>, jamais <code>confirm()</code> : rouge pour une suppression, <code>tone="primary"</code> pour une action irréversible non destructive (envoi d’une campagne, vente payée, transport livré).</li>
             <li><strong>Pages de gestion</strong> : <code>ManagePageShell</code> (titre, contexte, actions à droite), puis le contenu.</li>
             <li><strong>Actions d’une ligne</strong> dans un <code>RowMenu</code> « … » : seulement celles permises par l’état, « Supprimer… » en dernier, qui ouvre un <code>ConfirmDialog</code>.</li>
-            <li><strong>Icônes</strong> importées depuis <code>$lib/ui/icons</code>, jamais directement depuis <code>@lucide/svelte</code>.</li>
+            <li><strong>Icônes</strong> importées depuis <code>#lib/ui/icons.ts</code>, jamais directement depuis <code>@lucide/svelte</code>.</li>
             <li><strong>Tableaux triables</strong> : toute colonne qu’on a une raison de trier (nom, date, statut, montant, stock…) a un <code>SortHeader</code> ; pas les colonnes de détail (email, téléphone, description, liens). Le tri par défaut reproduit l’ordre habituel de la liste (la plus récente d’abord, ou par nom). Les lignes d’une vente ou d’une commande gardent l’ordre de saisie.</li>
             <li><strong>Chiffres</strong> alignés à droite (<code>.num</code>, y compris l’en-tête de colonne), montants avec <code>formatEUR</code>, dates avec <code>formatDate</code>.</li>
             <li><strong>Accessibilité</strong> : chaque champ a un libellé (<code>Field</code>), chaque bouton icône un <code>label</code>, cibles de 44 px sur mobile (déjà géré par les composants).</li>
@@ -501,7 +501,7 @@
         <!-- ——— Tableaux ——— -->
         <section id="tableaux" class="ds-section">
           <h2 class="t-card-title">Tableaux</h2>
-          <p class="t-muted"><code>DataTable</code> avec <code>caption</code> ; en-têtes <code>scope="col"</code>, colonnes chiffrées <code>.num</code>, nom cliquable <code>.row-link</code>, actions dans <code>.col-actions</code> avec un <code>RowMenu</code> (précédé d’un bouton icône fréquent : les deux dans <code>.ui-row-actions</code>). Colonne triable : <code>SortHeader</code> (à la place du <code>&lt;th&gt;</code>, <code>bind:sort</code> partagé par les colonnes, second clic pour inverser ; premier clic du plus grand au plus petit sur une colonne <code>num</code>, sinon croissant, à forcer avec <code>firstDir</code> : <code>"desc"</code> pour une date, <code>"asc"</code> pour un prix de vente ; <code>also</code> pour un second tri dans une cellule à deux lignes) et <code>sortedBy</code> (<code>$lib/sort</code>, une fonction de valeur par colonne) pour trier les lignes, valeurs absentes en fin de liste ; dans un référentiel, <code>RefCrudPage</code> trie seul ses colonnes (<code>sort</code> d’une colonne : une autre valeur de tri, ou <code>false</code> pour l’exclure).</p>
+          <p class="t-muted"><code>DataTable</code> avec <code>caption</code> ; en-têtes <code>scope="col"</code>, colonnes chiffrées <code>.num</code>, nom cliquable <code>.row-link</code>, actions dans <code>.col-actions</code> avec un <code>RowMenu</code> (précédé d’un bouton icône fréquent : les deux dans <code>.ui-row-actions</code>). Colonne triable : <code>SortHeader</code> (à la place du <code>&lt;th&gt;</code>, <code>bind:sort</code> partagé par les colonnes, second clic pour inverser ; premier clic du plus grand au plus petit sur une colonne <code>num</code>, sinon croissant, à forcer avec <code>firstDir</code> : <code>"desc"</code> pour une date, <code>"asc"</code> pour un prix de vente ; <code>also</code> pour un second tri dans une cellule à deux lignes) et <code>sortedBy</code> (<code>#lib/sort.ts</code>, une fonction de valeur par colonne) pour trier les lignes, valeurs absentes en fin de liste ; dans un référentiel, <code>RefCrudPage</code> trie seul ses colonnes (<code>sort</code> d’une colonne : une autre valeur de tri, ou <code>false</code> pour l’exclure).</p>
           <DataTable caption="Exemple de tableau">
             <thead>
               <tr>
@@ -606,7 +606,7 @@
         <!-- ——— Icônes ——— -->
         <section id="icones" class="ds-section">
           <h2 class="t-card-title">Icônes</h2>
-          <p class="t-muted">Lucide, importées depuis <code>$lib/ui/icons</code> (en ajouter une là, jamais directement depuis <code>@lucide/svelte</code>). Un logo de marque absent de Lucide (<code>IconInstagram</code>) y est ajouté comme composant plein qui reprend les props Lucide. 18 px, <code>strokeWidth={"{1.75}"}</code> ; 16 px dans les boutons et champs.</p>
+          <p class="t-muted">Lucide, importées depuis <code>#lib/ui/icons.ts</code> (en ajouter une là, jamais directement depuis <code>@lucide/svelte</code>). Un logo de marque absent de Lucide (<code>IconInstagram</code>) y est ajouté comme composant plein qui reprend les props Lucide. 18 px, <code>strokeWidth={"{1.75}"}</code> ; 16 px dans les boutons et champs.</p>
           <div class="icons">
             {#each ICONS as [iconName, Icon]}
               <div class="icon-cell">

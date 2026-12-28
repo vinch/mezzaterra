@@ -1,13 +1,13 @@
-import { error, json } from "@sveltejs/kit";
-import { env } from "$env/dynamic/private";
+import { error } from "@sveltejs/kit";
+import { STRIPE_WEBHOOK_SECRET, STRIPE_ALLOW_TEST_EVENTS } from "$app/env/private";
 import type Stripe from "stripe";
 import type { RequestHandler } from "./$types";
-import { stripe } from "$lib/server/stripe";
-import { supabaseAdmin } from "$lib/server/supabaseAdmin";
-import { sendAlert } from "$lib/server/email";
-import { customerDisplayLabel } from "$lib/customerDisplay";
-import { webOrderAlert, type AlertContext } from "$lib/server/shop";
-import { formatEUR } from "$lib/format";
+import { stripe } from "#lib/server/stripe.ts";
+import { supabaseAdmin } from "#lib/server/supabaseAdmin.ts";
+import { sendAlert } from "#lib/server/email.ts";
+import { customerDisplayLabel } from "#lib/customerDisplay.ts";
+import { webOrderAlert, type AlertContext } from "#lib/server/shop.ts";
+import { formatEUR } from "#lib/format.ts";
 
 /**
  * Webhook Stripe : checkout.session.completed et async_payment_succeeded enregistrent le paiement
@@ -62,7 +62,7 @@ async function saleContext(db: Db, saleId: string): Promise<AlertContext> {
 
 export const POST: RequestHandler = async ({ request }) => {
   const client = stripe();
-  const secret = env.STRIPE_WEBHOOK_SECRET;
+  const secret = STRIPE_WEBHOOK_SECRET;
   const db = supabaseAdmin();
   if (!client || !secret || !db) error(503, "Paiement en ligne non configuré");
 
@@ -75,9 +75,9 @@ export const POST: RequestHandler = async ({ request }) => {
     error(400, "Signature invalide");
   }
 
-  if (!event.livemode && env.STRIPE_ALLOW_TEST_EVENTS !== "true") {
+  if (!event.livemode && STRIPE_ALLOW_TEST_EVENTS !== "true") {
     console.warn(`Événement Stripe de test ${event.id} ignoré (STRIPE_ALLOW_TEST_EVENTS)`);
-    return json({ received: true });
+    return Response.json({ received: true });
   }
 
   if (event.type === "checkout.session.expired") {
@@ -86,15 +86,15 @@ export const POST: RequestHandler = async ({ request }) => {
       const { error: e } = await db.rpc("expire_web_order", { p_order_id: orderId });
       if (e) error(500, "Commande non libérée");
     }
-    return json({ received: true });
+    return Response.json({ received: true });
   }
   if (event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") {
-    return json({ received: true });
+    return Response.json({ received: true });
   }
 
   const session = event.data.object;
   /* Pas encore acquis : rien à enregistrer ici. */
-  if (session.payment_status !== "paid" || !session.amount_total) return json({ received: true });
+  if (session.payment_status !== "paid" || !session.amount_total) return Response.json({ received: true });
   const reference = paymentReference(session);
   const args = { p_amount_cents: session.amount_total, p_reference: reference };
   const { web_order_id: orderId, sale_id: saleId } = session.metadata ?? {};
@@ -104,7 +104,7 @@ export const POST: RequestHandler = async ({ request }) => {
       ? { label: `vente ${saleId}`, notes: SALE_NOTES, record: db.rpc("record_stripe_payment", { ...args, p_sale_id: saleId }), context: saleContext(db, saleId) }
       : null;
   /* Paiement d'autre chose sur le même compte Stripe. */
-  if (!target) return json({ received: true });
+  if (!target) return Response.json({ received: true });
 
   /* Contexte de l'alerte lu en parallèle de l'enregistrement. */
   const [{ data, error: e }, ctx] = await Promise.all([target.record, target.context]);
@@ -115,9 +115,9 @@ export const POST: RequestHandler = async ({ request }) => {
   const { outcome, is_new } = data as { outcome: string; is_new: boolean };
   /* Paiement normal déjà traité : webhook rejoué, rien de plus. Un paiement à régler à la main, lui,
      renvoie son alerte tant qu'elle n'est pas partie (Resend ignore un doublon de même clé). */
-  if (outcome === "paid" && !is_new) return json({ received: true });
+  if (outcome === "paid" && !is_new) return Response.json({ received: true });
   const sent = await notify(ctx, target.notes[outcome] ?? `Résultat inattendu : ${outcome}.`, session.amount_total, outcome, reference);
   if (sent === "failed" && outcome !== "paid") error(500, "Alerte de paiement non envoyée");
   if (sent === "disabled" && outcome !== "paid") console.error(`Paiement ${reference} à régler à la main (${outcome}), alerte email non configurée`);
-  return json({ received: true });
+  return Response.json({ received: true });
 };

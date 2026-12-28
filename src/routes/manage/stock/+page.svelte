@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import SortHeader from "$lib/ui/SortHeader.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import { IconBox } from "$lib/ui/icons";
-  import Spinner from "$lib/ui/Spinner.svelte";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import SortHeader from "#lib/ui/SortHeader.svelte";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import { IconBox } from "#lib/ui/icons.ts";
+  import Spinner from "#lib/ui/Spinner.svelte";
   import {
     fetchStockDocLots,
     sortedStockForDocuments,
@@ -14,8 +14,8 @@
     stockSortValues,
     type StockDocLot,
     type StockSortKey,
-  } from "$lib/stockDocuments";
-  import { sortedBy, type SortState } from "$lib/sort";
+  } from "#lib/stockDocuments.ts";
+  import { sortedBy, type SortState } from "#lib/sort.ts";
 
   let loading = $state(true);
   let error = $state("");

@@ -1,7 +1,7 @@
-import type { AddressSuggestion } from "$lib/address";
-import type { Country, Region } from "$lib/types";
-import { DEFAULT_KIND, PRODUCT_KIND_OPTIONS } from "$lib/productKinds";
-import type { SortValue } from "$lib/sort";
+import type { AddressSuggestion } from "#lib/address.ts";
+import type { Country, Region } from "#lib/types.ts";
+import { DEFAULT_KIND, PRODUCT_KIND_OPTIONS } from "#lib/productKinds.ts";
+import type { SortValue } from "#lib/sort.ts";
 
 /** Description des pages de référentiel (RefCrudPage) : champs, colonnes et listes de choix. */
 

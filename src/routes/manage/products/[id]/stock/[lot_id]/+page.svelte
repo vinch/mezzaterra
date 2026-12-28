@@ -1,27 +1,27 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { preventDefault } from "$lib/ui/events";
-  import { supabase } from "$lib/supabase";
-  import { lotStock } from "$lib/manageData";
+  import { preventDefault } from "#lib/ui/events.ts";
+  import { supabase } from "#lib/supabase.ts";
+  import { lotStock } from "#lib/manageData.ts";
   import type { PageData } from "./$types";
-  import { isoDateOnly, todayIso } from "$lib/dates";
-  import { formatDate } from "$lib/format";
-  import type { StockMove } from "$lib/types";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Modal from "$lib/ui/Modal.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import Select from "$lib/ui/Select.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import StockBadge from "$lib/ui/StockBadge.svelte";
-  import RowMenu from "$lib/ui/RowMenu.svelte";
-  import type { MenuItem } from "$lib/ui/Menu.svelte";
-  import { IconBox, IconPencil, IconPlus, IconTrash } from "$lib/ui/icons";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import { lotYearLabel, productTitle } from "$lib/products";
-  import { bottlesLabel, STOCK_REASONS, signedQuantity, stockReason, stockReasonLabel } from "$lib/stock";
+  import { isoDateOnly, todayIso } from "#lib/dates.ts";
+  import { formatDate } from "#lib/format.ts";
+  import type { StockMove } from "#lib/types.ts";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Modal from "#lib/ui/Modal.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import Select from "#lib/ui/Select.svelte";
+  import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import StockBadge from "#lib/ui/StockBadge.svelte";
+  import RowMenu from "#lib/ui/RowMenu.svelte";
+  import type { MenuItem } from "#lib/ui/Menu.svelte";
+  import { IconBox, IconPencil, IconPlus, IconTrash } from "#lib/ui/icons.ts";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import { lotYearLabel, productTitle } from "#lib/products.ts";
+  import { bottlesLabel, STOCK_REASONS, signedQuantity, stockReason, stockReasonLabel } from "#lib/stock.ts";
 
   interface Props {
     data: PageData;

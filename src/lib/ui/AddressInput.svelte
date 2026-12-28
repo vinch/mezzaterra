@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { preventDefault } from "$lib/ui/events";
-  import { searchAddresses, type AddressSuggestion } from "$lib/address";
+  import { preventDefault } from "#lib/ui/events.ts";
+  import { searchAddresses, type AddressSuggestion } from "#lib/address.ts";
   import { dropdown } from "./portal";
   import Spinner from "./Spinner.svelte";
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { kindInfo } from "$lib/productKinds";
-  import { lotNotes, productPairings } from "$lib/products";
+  import { kindInfo } from "#lib/productKinds.ts";
+  import { lotNotes, productPairings } from "#lib/products.ts";
 
   /**
    * « Le vin / L'huile », notes de dégustation et accords d'un lot chargé avec `LOT_PUBLIC_SELECT` :

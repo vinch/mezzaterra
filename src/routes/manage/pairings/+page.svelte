@@ -1,5 +1,5 @@
 <script lang="ts">
-  import RefCrudPage from "$lib/components/manage/RefCrudPage.svelte";
+  import RefCrudPage from "#lib/components/manage/RefCrudPage.svelte";
 </script>
 
 <svelte:head>

@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { preventDefault } from "$lib/ui/events";
-  import "$lib/styles/site.css";
-  import { page } from "$app/stores";
-  import SiteFooter from "$lib/components/SiteFooter.svelte";
-  import SiteNav from "$lib/components/site/SiteNav.svelte";
-  import ShopPreviewBar from "$lib/components/site/ShopPreviewBar.svelte";
-  import AbruzzoMap from "$lib/components/site/AbruzzoMap.svelte";
-  import { supabase } from "$lib/supabase";
+  import { preventDefault } from "#lib/ui/events.ts";
+  import "#lib/styles/site.css";
+  import { page } from "$app/state";
+  import SiteFooter from "#lib/components/SiteFooter.svelte";
+  import SiteNav from "#lib/components/site/SiteNav.svelte";
+  import ShopPreviewBar from "#lib/components/site/ShopPreviewBar.svelte";
+  import AbruzzoMap from "#lib/components/site/AbruzzoMap.svelte";
+  import { supabase } from "#lib/supabase.ts";
 
   let { data } = $props();
 
@@ -85,7 +85,7 @@
   />
   <meta property="og:title" content="Mezzaterra" />
   <meta property="og:description" content="Vins des Abruzzes & dégustations en petit comité." />
-  <meta property="og:image" content="{$page.url.origin}/logo.png" />
+  <meta property="og:image" content="{page.url.origin}/logo.png" />
 </svelte:head>
 
 {#if data.shop.preview}<ShopPreviewBar />{/if}

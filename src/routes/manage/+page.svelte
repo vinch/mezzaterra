@@ -1,18 +1,18 @@
 <script lang="ts">
-  import { supabase } from "$lib/supabase";
-  import { errorMessage } from "$lib/async";
-  import { salesLabel } from "$lib/sales";
+  import { supabase } from "#lib/supabase.ts";
+  import { errorMessage } from "#lib/async.ts";
+  import { salesLabel } from "#lib/sales.ts";
   import { getContext, onMount } from "svelte";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import ColumnChart from "$lib/components/manage/ColumnChart.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import KpiCard from "$lib/ui/KpiCard.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import StockBadge from "$lib/ui/StockBadge.svelte";
-  import StyleDot from "$lib/ui/StyleDot.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import Tabs from "$lib/ui/Tabs.svelte";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import ColumnChart from "#lib/components/manage/ColumnChart.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import KpiCard from "#lib/ui/KpiCard.svelte";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import StockBadge from "#lib/ui/StockBadge.svelte";
+  import StyleDot from "#lib/ui/StyleDot.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import Tabs from "#lib/ui/Tabs.svelte";
   import {
     IconBox,
     IconCalendar,
@@ -25,7 +25,7 @@
     IconProduct,
     IconReceipt,
     IconUsers,
-  } from "$lib/ui/icons";
+  } from "#lib/ui/icons.ts";
   import {
     REVENUE_STATUSES,
     loadDataset,
@@ -38,13 +38,13 @@
     unpricedTransportLabel,
     lotStats,
     type LotStats,
-  } from "$lib/analytics";
-  import { promptReorder } from "$lib/reorder";
-  import { countNewRequests } from "$lib/wishes";
-  import { fetchSeats, onlineSeats, type SeatInfo } from "$lib/publicData";
-  import { isDiscontinued, lotShortLabel } from "$lib/products";
-  import { daysAwayLabel, daysUntil, formatDateLong, todayIso } from "$lib/dates";
-  import { formatDate, formatEUR, formatPercent } from "$lib/format";
+  } from "#lib/analytics.ts";
+  import { promptReorder } from "#lib/reorder.ts";
+  import { countNewRequests } from "#lib/wishes.ts";
+  import { fetchSeats, onlineSeats, type SeatInfo } from "#lib/publicData.ts";
+  import { isDiscontinued, lotShortLabel } from "#lib/products.ts";
+  import { daysAwayLabel, daysUntil, formatDateLong, todayIso } from "#lib/dates.ts";
+  import { formatDate, formatEUR, formatPercent } from "#lib/format.ts";
 
   const { user: userStore } = getContext<any>("auth");
 

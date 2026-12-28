@@ -1,8 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { OAuthError, OAuthErrorCode, type AuthInfo, type OAuthTokenVerifier } from "@modelcontextprotocol/server";
-import { env as publicEnv } from "$env/dynamic/public";
-import type { Database } from "$lib/database.types";
-import { MCP_PATH } from "$lib/mcp";
+import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY } from "$app/env/public";
+import type { Database } from "#lib/database.types.ts";
+import { MCP_PATH } from "#lib/mcp.ts";
 
 /**
  * Authentification du serveur MCP : Supabase Auth est le serveur OAuth 2.1 (Authentication > OAuth
@@ -12,7 +12,7 @@ import { MCP_PATH } from "$lib/mcp";
  */
 
 function supabaseUrl(): string {
-  const url = publicEnv.PUBLIC_SUPABASE_URL;
+  const url = PUBLIC_SUPABASE_URL;
   if (!url) throw new Error("PUBLIC_SUPABASE_URL manquant");
   return url.replace(/\/$/, "");
 }
@@ -24,7 +24,7 @@ export function authorizationServer(): string {
 
 /** Client Supabase au nom de l'utilisateur du jeton : la RLS s'applique. */
 export function userClient(token: string): SupabaseClient<Database> {
-  return createClient<Database>(supabaseUrl(), publicEnv.PUBLIC_SUPABASE_ANON_KEY ?? "", {
+  return createClient<Database>(supabaseUrl(), PUBLIC_SUPABASE_ANON_KEY ?? "", {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });

@@ -1,8 +1,8 @@
 import { error } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
-import { supabaseAdmin } from "$lib/server/supabaseAdmin";
-import { isUuid } from "$lib/publicData";
-import { toNumber } from "$lib/format";
+import { supabaseAdmin } from "#lib/server/supabaseAdmin.ts";
+import { isUuid } from "#lib/publicData.ts";
+import { toNumber } from "#lib/format.ts";
 
 /**
  * Confirmation d'une commande en ligne (/commande/<web_order.id>, identifiant aléatoire) : retour de

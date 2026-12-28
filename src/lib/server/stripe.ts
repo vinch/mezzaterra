@@ -1,5 +1,5 @@
 import Stripe from "stripe";
-import { env } from "$env/dynamic/private";
+import { STRIPE_SECRET_KEY, STRIPE_ALLOW_TEST_EVENTS } from "$app/env/private";
 
 /**
  * Client Stripe du serveur (STRIPE_SECRET_KEY : clé de test sur les previews, clé live en production).
@@ -18,7 +18,7 @@ export const CHECKOUT_BASE = {
 } satisfies Stripe.Checkout.SessionCreateParams;
 
 export function stripe(): Stripe | null {
-  if (client === undefined) client = env.STRIPE_SECRET_KEY ? new Stripe(env.STRIPE_SECRET_KEY) : null;
+  if (client === undefined) client = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
   return client;
 }
 
@@ -27,5 +27,5 @@ export function stripe(): Stripe | null {
  * clé de test sur la base de production, le webhook ignorerait le paiement et son expiration.
  */
 export function stripeUsable(): boolean {
-  return !/^(sk|rk)_test_/.test(env.STRIPE_SECRET_KEY ?? "") || env.STRIPE_ALLOW_TEST_EVENTS === "true";
+  return !/^(sk|rk)_test_/.test(STRIPE_SECRET_KEY ?? "") || STRIPE_ALLOW_TEST_EVENTS === "true";
 }

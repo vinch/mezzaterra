@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { wineRobe } from "$lib/products";
-  import { styleByKey, swatchStyle, type ProductStyleKey } from "$lib/productStyles";
+  import { wineRobe } from "#lib/products.ts";
+  import { styleByKey, swatchStyle, type ProductStyleKey } from "#lib/productStyles.ts";
 
   /**
    * Pastille de 10 px à la couleur de la robe : d'après le type (`product_type`, avec `kind` pour une huile), ou une clé (filtres, légendes).

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { cart } from "$lib/cart.svelte";
-  import { PAY_ON_DELIVERY_METHODS } from "$lib/paymentMethods";
-  import { formatEUR } from "$lib/format";
+  import { cart } from "#lib/cart.svelte.ts";
+  import { PAY_ON_DELIVERY_METHODS } from "#lib/paymentMethods.ts";
+  import { formatEUR } from "#lib/format.ts";
 
   let { data } = $props();
   let order = $derived(data.order);

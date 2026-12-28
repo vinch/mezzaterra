@@ -1,23 +1,23 @@
 <script lang="ts">
-  import { preventDefault } from "$lib/ui/events";
+  import { preventDefault } from "#lib/ui/events.ts";
 
-  import { supabase } from "$lib/supabase";
+  import { supabase } from "#lib/supabase.ts";
   import { onMount, untrack } from "svelte";
   import type { PageData } from "./$types";
-  import type { Lot } from "$lib/types";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Modal from "$lib/ui/Modal.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import IconButton from "$lib/ui/IconButton.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import Select from "$lib/ui/Select.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import RowMenu from "$lib/ui/RowMenu.svelte";
-  import type { MenuItem } from "$lib/ui/Menu.svelte";
-  import StockBadge from "$lib/ui/StockBadge.svelte";
-  import ProductBottle from "$lib/components/site/ProductBottle.svelte";
+  import type { Lot } from "#lib/types.ts";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Modal from "#lib/ui/Modal.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import IconButton from "#lib/ui/IconButton.svelte";
+  import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import Select from "#lib/ui/Select.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import RowMenu from "#lib/ui/RowMenu.svelte";
+  import type { MenuItem } from "#lib/ui/Menu.svelte";
+  import StockBadge from "#lib/ui/StockBadge.svelte";
+  import ProductBottle from "#lib/components/site/ProductBottle.svelte";
   import {
     IconArchive,
     IconArchiveRestore,
@@ -26,10 +26,10 @@
     IconPlus,
     IconTrash,
     IconX,
-  } from "$lib/ui/icons";
-  import { KIND_ICONS } from "$lib/ui/kindIcons";
-  import { formatEUR } from "$lib/format";
-  import { errorMessage, latestOnly } from "$lib/async";
+  } from "#lib/ui/icons.ts";
+  import { KIND_ICONS } from "#lib/ui/kindIcons.ts";
+  import { formatEUR } from "#lib/format.ts";
+  import { errorMessage, latestOnly } from "#lib/async.ts";
   import {
     appellationText,
     byVolume,
@@ -40,8 +40,8 @@
     productStyle,
     productTitle,
     productTypeLabel,
-  } from "$lib/products";
-  import { formatVolume, kindInfo, kindListHref, kindOf } from "$lib/productKinds";
+  } from "#lib/products.ts";
+  import { formatVolume, kindInfo, kindListHref, kindOf } from "#lib/productKinds.ts";
 
   interface Props {
     data: PageData;

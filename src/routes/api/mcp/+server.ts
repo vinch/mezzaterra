@@ -1,7 +1,7 @@
 import { bearerAuthChallengeResponse, createMcpHandler, verifyBearerToken } from "@modelcontextprotocol/server";
 import type { RequestHandler } from "./$types";
-import { protectedResourceMetadataUrl, userClient, verifier } from "$lib/server/mcp/auth";
-import { createMezzaterraServer } from "$lib/server/mcp/tools";
+import { protectedResourceMetadataUrl, userClient, verifier } from "#lib/server/mcp/auth.ts";
+import { createMezzaterraServer } from "#lib/server/mcp/tools.ts";
 
 /**
  * Serveur MCP Mezzaterra (Streamable HTTP, sans session) : connecteur à ajouter dans Claude avec

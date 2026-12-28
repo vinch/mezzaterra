@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { IconHeart } from "$lib/ui/icons";
+  import { IconHeart } from "#lib/ui/icons.ts";
 
   /** Cœur « favori » du mode live (thème cave) : un appui ajoute ou retire le produit des favoris. */
   interface Props {

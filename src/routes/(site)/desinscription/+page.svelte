@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { supabase } from "$lib/supabase";
+  import { page } from "$app/state";
+  import { supabase } from "#lib/supabase.ts";
 
   let status = $state<"idle" | "busy" | "done" | "unknown" | "error">("idle");
   /* t : jeton des campagnes (une adresse) ; id : ancien lien, propre à un abonné. */
-  let token = $derived($page.url.searchParams.get("t") || "");
-  let id = $derived($page.url.searchParams.get("id") || "");
+  let token = $derived(page.url.searchParams.get("t") || "");
+  let id = $derived(page.url.searchParams.get("id") || "");
 
   async function unsubscribe() {
     status = "busy";

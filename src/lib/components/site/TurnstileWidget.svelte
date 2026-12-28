@@ -1,9 +1,9 @@
 <script module lang="ts">
-  import { env as publicEnv } from "$env/dynamic/public";
+  import { PUBLIC_TURNSTILE_SITE_KEY } from "$app/env/public";
 
   /* CAPTCHA Cloudflare Turnstile : actif dès que la clé publique est définie (vérifié côté serveur
-     par verifyTurnstile, $lib/server/turnstile). */
-  const siteKey = publicEnv.PUBLIC_TURNSTILE_SITE_KEY || "";
+     par verifyTurnstile, #lib/server/turnstile.ts). */
+  const siteKey = PUBLIC_TURNSTILE_SITE_KEY || "";
   export const TURNSTILE_ON = Boolean(siteKey);
 
   type Turnstile = {

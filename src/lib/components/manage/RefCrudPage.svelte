@@ -1,28 +1,28 @@
 <script lang="ts">
-  import { preventDefault } from "$lib/ui/events";
+  import { preventDefault } from "#lib/ui/events.ts";
   import { onMount } from "svelte";
-  import { replaceState } from "$app/navigation";
-  import { page } from "$app/stores";
-  import { supabase } from "$lib/supabase";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
+  import { supabase } from "#lib/supabase.ts";
   import ManagePageShell from "./ManagePageShell.svelte";
   import { KIND_FIELD, type RefColumn, type RefField } from "./refCrud";
-  import Modal from "$lib/ui/Modal.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import SortHeader from "$lib/ui/SortHeader.svelte";
-  import { sortedBy, type SortState, type SortValue } from "$lib/sort";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import RowMenu from "$lib/ui/RowMenu.svelte";
-  import Select from "$lib/ui/Select.svelte";
-  import AddressInput from "$lib/ui/AddressInput.svelte";
-  import type { AddressSuggestion } from "$lib/address";
-  import type { MenuItem } from "$lib/ui/Menu.svelte";
-  import { IconEye, IconPencil, IconPlus, IconTrash } from "$lib/ui/icons";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import Tabs from "$lib/ui/Tabs.svelte";
-  import { kindFromUrl, kindInfo, kindListHref, kindOf, kindTabItems, type ProductKind, type ProductKindInfo } from "$lib/productKinds";
+  import Modal from "#lib/ui/Modal.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import SortHeader from "#lib/ui/SortHeader.svelte";
+  import { sortedBy, type SortState, type SortValue } from "#lib/sort.ts";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import RowMenu from "#lib/ui/RowMenu.svelte";
+  import Select from "#lib/ui/Select.svelte";
+  import AddressInput from "#lib/ui/AddressInput.svelte";
+  import type { AddressSuggestion } from "#lib/address.ts";
+  import type { MenuItem } from "#lib/ui/Menu.svelte";
+  import { IconEye, IconPencil, IconPlus, IconTrash } from "#lib/ui/icons.ts";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import Tabs from "#lib/ui/Tabs.svelte";
+  import { kindFromUrl, kindInfo, kindListHref, kindOf, kindTabItems, type ProductKind, type ProductKindInfo } from "#lib/productKinds.ts";
 
   /**
    * Page de référentiel (pays, régions, cépages, clients, fournisseurs…) : liste, création, édition et
@@ -84,7 +84,7 @@
   let deleteTarget = $state<any>(null);
 
   /** Type de l'onglet ouvert (avec `kindTabs`). */
-  let kind = $state<ProductKind>(kindFromUrl($page.url));
+  let kind = $state<ProductKind>(kindFromUrl(page.url));
   let newText = $derived(typeof newLabel === "function" ? newLabel(kindInfo(kind)) : newLabel);
   let formFields = $derived(
     kindTabs ? [fields[0], { ...KIND_FIELD, default: kind }, ...fields.slice(1)] : fields,
@@ -120,7 +120,7 @@
   function showKind(next: ProductKind) {
     if (!kindTabs || next === kind) return;
     kind = next;
-    replaceState(kindListHref($page.url.pathname, next), {});
+    void goto(kindListHref(page.url.pathname, next), { shallow: true, replace: true });
   }
 
   function openForm(row: any = null) {

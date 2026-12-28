@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { self } from "$lib/ui/events";
+  import { self } from "#lib/ui/events.ts";
   import { fade, fly } from "svelte/transition";
-  import type { Lot } from "$lib/types";
+  import type { Lot } from "#lib/types.ts";
   import ProductBottle from "./ProductBottle.svelte";
   import ProductAbout from "./ProductAbout.svelte";
   import {
@@ -12,9 +12,9 @@
     productStyle,
     productSubtitle,
     productTitle,
-  } from "$lib/products";
-  import { kindInfo, lotHref } from "$lib/productKinds";
-  import { formatEUR } from "$lib/format";
+  } from "#lib/products.ts";
+  import { kindInfo, lotHref } from "#lib/productKinds.ts";
+  import { formatEUR } from "#lib/format.ts";
 
   /** Fiche rapide d'un lot du site (chargé avec `LOT_PUBLIC_SELECT`) ; fermée quand `lot` est vide. */
   interface Props {

@@ -1,7 +1,7 @@
 import { error } from "@sveltejs/kit";
-import { isUuid } from "$lib/publicData";
-import { supabase } from "$lib/supabase";
-import { LOT_PUBLIC_SELECT_BY_PRODUCT } from "$lib/products";
+import { isUuid } from "#lib/publicData.ts";
+import { supabase } from "#lib/supabase.ts";
+import { LOT_PUBLIC_SELECT_BY_PRODUCT } from "#lib/products.ts";
 import type { PageLoad } from "./$types";
 
 type OtherProducer = { id: string; name: string; city: string | null; latitude: number | null; longitude: number | null };

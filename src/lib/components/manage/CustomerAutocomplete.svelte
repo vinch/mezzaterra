@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { Customer } from "$lib/types";
-  import { customerDisplayLabel, sortCustomersByLabel } from "$lib/customerDisplay";
-  import Combobox, { type ComboOption } from "$lib/ui/Combobox.svelte";
-  import { fold } from "$lib/format";
-  import { initials } from "$lib/format";
+  import type { Customer } from "#lib/types.ts";
+  import { customerDisplayLabel, sortCustomersByLabel } from "#lib/customerDisplay.ts";
+  import Combobox, { type ComboOption } from "#lib/ui/Combobox.svelte";
+  import { fold } from "#lib/format.ts";
+  import { initials } from "#lib/format.ts";
 
   interface Props {
     onchange?: () => void;
