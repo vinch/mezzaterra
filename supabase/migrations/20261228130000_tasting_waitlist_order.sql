@@ -10,21 +10,19 @@
 -- personne de la liste (statut « cancelled »).
 -- À appliquer avant de déployer le code ; l'ancien code marche avec.
 
-CREATE OR REPLACE FUNCTION public.tasting_seats_held(p_tasting_id uuid)
+CREATE OR REPLACE FUNCTION public.tasting_seats_held(p_tasting_id uuid, p_free integer)
 RETURNS integer
 LANGUAGE sql
 STABLE
 SET search_path = public
 AS $$
-  SELECT coalesce(sum(r.seats), 0)::integer
-  FROM tasting t
-  CROSS JOIN LATERAL (SELECT t.capacity - tasting_seats_taken(t.id) AS free) f
-  JOIN tasting_registration r ON r.tasting_id = t.id AND r.status = 'waitlist' AND r.seats <= f.free
-  WHERE t.id = p_tasting_id;
+  SELECT coalesce(sum(seats), 0)::integer
+  FROM tasting_registration
+  WHERE tasting_id = p_tasting_id AND status = 'waitlist' AND seats <= p_free;
 $$;
 
 -- Interne, comme tasting_seats_taken : appelée par les fonctions SECURITY DEFINER ci-dessous.
-REVOKE ALL ON FUNCTION public.tasting_seats_held(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.tasting_seats_held(uuid, integer) FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.tasting_availability(p_tasting_id uuid)
 RETURNS TABLE (capacity integer, seats_taken integer, seats_left integer)
@@ -33,13 +31,15 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT
-    t.capacity,
-    s.taken,
-    CASE WHEN t.capacity IS NULL THEN NULL ELSE greatest(t.capacity - s.taken - tasting_seats_held(t.id), 0) END
-  FROM tasting t
-  CROSS JOIN LATERAL (SELECT tasting_seats_taken(t.id) AS taken) s
-  WHERE t.id = p_tasting_id;
+  -- MATERIALIZED : les places prises, comptées une seule fois.
+  WITH seats AS MATERIALIZED (
+    SELECT t.capacity, tasting_seats_taken(t.id) AS taken FROM tasting t WHERE t.id = p_tasting_id
+  )
+  SELECT capacity, taken, greatest(capacity - taken - tasting_seats_held(p_tasting_id, capacity - taken), 0)
+  FROM seats
+  WHERE capacity IS NOT NULL
+  UNION ALL
+  SELECT capacity, taken, NULL FROM seats WHERE capacity IS NULL;
 $$;
 
 CREATE OR REPLACE FUNCTION public.register_for_tasting(
@@ -61,6 +61,7 @@ DECLARE
   v_private boolean;
   v_status text;
   v_id uuid;
+  v_free integer;
   v_match uuid;
   v_before integer := 0;
   v_after integer := p_seats;
@@ -111,12 +112,13 @@ BEGIN
   END IF;
 
   -- Les places libres vont d'abord à ceux qui attendent.
-  v_status := CASE
-    WHEN v_capacity IS NULL
-      OR tasting_seats_taken(p_tasting_id) - v_before + v_after + tasting_seats_held(p_tasting_id) <= v_capacity
-    THEN 'confirmed'
-    ELSE 'waitlist'
-  END;
+  v_status := 'confirmed';
+  IF v_capacity IS NOT NULL THEN
+    v_free := v_capacity - tasting_seats_taken(p_tasting_id);
+    IF v_after - v_before > v_free - tasting_seats_held(p_tasting_id, v_free) THEN
+      v_status := 'waitlist';
+    END IF;
+  END IF;
 
   INSERT INTO tasting_registration (tasting_id, first_name, last_name, email, phone, seats, status)
   VALUES (

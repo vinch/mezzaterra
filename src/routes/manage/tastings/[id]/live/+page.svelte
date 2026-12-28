@@ -63,7 +63,11 @@
     position: () => position,
     loadLots: () => fetchTastingLots(tastingId),
     show: (p, fresh) => {
-      if (fresh) lots = fresh;
+      if (fresh) {
+        lots = fresh;
+        /* Déroulé modifié : annoncé aux invités. */
+        asked = true;
+      }
       position = p;
     },
   });
@@ -160,13 +164,15 @@
   function startLive() {
     started = true;
     position = clamp(tasting.live_position ?? 0);
-    host.start(position);
+    host.start();
   }
 
-  /** L'heure tourne : un onglet ouvert la veille passe en direct le jour venu. */
-  function tick() {
+  /** L'heure tourne : un onglet ouvert la veille passe en direct le jour venu. Vrai si la soirée commence là. */
+  function tick(): boolean {
     now = new Date();
-    if (live && !started) startLive();
+    if (!live || started) return false;
+    startLive();
+    return true;
   }
 
   /** Dit aux invités quel produit est servi. */
@@ -181,13 +187,12 @@
     announce();
   }
 
-  /** Se met à jour d'après la base (déroulé modifié : annoncé aux invités). Vrai si elle porte le produit affiché. */
+  /** Se met à jour d'après la base, puis répond aux invités. Vrai si elle porte le produit affiché. */
   async function followHost(): Promise<boolean> {
     if (!live) return false;
     checks++;
-    const { changed, confirmed } = await host.check();
+    const confirmed = await host.check();
     checks--;
-    if (changed) asked = true;
     answer();
     return confirmed;
   }
@@ -210,9 +215,7 @@
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   function setPosition(p: number) {
-    const wasStarted = started;
-    tick();
-    if (started !== wasStarted) return;
+    if (tick()) return;
     const next = clamp(p);
     if (next === position) return;
     position = next;
@@ -360,9 +363,9 @@
     if (stockConfirm.asking()) return;
     if (e.key === "ArrowRight" || e.key === " ") {
       e.preventDefault();
-      void setPosition(position + 1);
+      setPosition(position + 1);
     }
-    if (e.key === "ArrowLeft") void setPosition(position - 1);
+    if (e.key === "ArrowLeft") setPosition(position - 1);
     if (e.key === "Escape") projecting = false;
   }
 

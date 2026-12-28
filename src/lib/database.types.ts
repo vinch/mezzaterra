@@ -1718,7 +1718,7 @@ export type Database = {
           seats_taken: number
         }[]
       }
-      tasting_seats_held: { Args: { p_tasting_id: string }; Returns: number }
+      tasting_seats_held: { Args: { p_free: number; p_tasting_id: string }; Returns: number }
       tasting_seats_taken: { Args: { p_tasting_id: string }; Returns: number }
       unsubscribe_email: { Args: { p_id: string }; Returns: boolean }
       unsubscribe_token: { Args: { p_token: string }; Returns: boolean }

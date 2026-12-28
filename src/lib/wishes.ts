@@ -83,11 +83,8 @@ export function wishItems(raw: unknown): WishItem[] {
 }
 
 /** Lots d'une demande relus en base : prix du moment, et de quoi les nommer. */
-async function wishLots(items: WishItem[]) {
-  const { data, error } = await supabase
-    .from("lot")
-    .select(`id, price, ${LOT_LABEL_SELECT}`)
-    .in("id", items.map((i) => i.lot_id));
+async function wishLots(ids: string[]) {
+  const { data, error } = await supabase.from("lot").select(`id, price, ${LOT_LABEL_SELECT}`).in("id", ids);
   if (error) throw new Error(error.message);
   return new Map(data.map((l) => [l.id, l]));
 }
@@ -113,15 +110,18 @@ export async function wishStockWarning(wish: WishRequest): Promise<string | null
           .range(from, to),
       ).then(quantitiesByLot),
     ]);
-    const short = ids
-      .map((id) => ({ id, stock: stock.get(id) ?? 0, reserved: pending.get(id) ?? 0, wanted: wanted.get(id)! }))
-      .map((s) => ({ ...s, missing: s.wanted - Math.max(0, s.stock - s.reserved) }))
+    const short = [...wanted]
+      .map(([id, asked]) => {
+        const inStock = stock.get(id) ?? 0;
+        const reserved = pending.get(id) ?? 0;
+        return { id, asked, inStock, reserved, missing: asked - Math.max(0, inStock - reserved) };
+      })
       .filter((s) => s.missing > 0);
     if (!short.length) return null;
-    const lots = await wishLots(wishItems(wish.items));
+    const lots = await wishLots(ids);
     const lines = short.map((s) => {
       const reserved = s.reserved ? `, dont ${s.reserved} dans des ventes en attente` : "";
-      return `il manque ${bottlesLabel(s.missing)} de ${lotLabel(lots.get(s.id))} (${s.stock} en stock${reserved}, ${s.wanted} demandée${s.wanted > 1 ? "s" : ""})`;
+      return `il manque ${bottlesLabel(s.missing)} de ${lotLabel(lots.get(s.id))} (${s.inStock} en stock${reserved}, ${s.asked} demandée${s.asked > 1 ? "s" : ""})`;
     });
     return `Attention : ${lines.join(" ; ")}.`;
   } catch (e) {
@@ -139,7 +139,7 @@ export async function createSaleFromWish(wish: WishRequest, tastingName?: string
   if (!items.length) throw new Error("La demande ne contient aucun produit.");
   if (wish.sale_id) throw new Error("Cette demande a déjà donné une vente : ignorez-la.");
 
-  const lots = await wishLots(items);
+  const lots = await wishLots(items.map((i) => i.lot_id));
   const unpriced = items.filter((i) => !(Number(lots.get(i.lot_id)?.price) > 0));
   if (unpriced.length) {
     const names = unpriced.map((i) => (lots.has(i.lot_id) ? lotLabel(lots.get(i.lot_id)) : "un produit supprimé"));

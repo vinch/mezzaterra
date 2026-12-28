@@ -120,12 +120,18 @@ export function clampPosition(p: number, count: number): number {
   return Math.max(0, Math.min(Math.max(0, count - 1), Math.round(p)));
 }
 
-/** Abandonne une requête restée sans réponse : sur un mauvais wifi, elle bloquerait les suivantes. */
+/**
+ * Abandonne une requête restée sans réponse : sur un mauvais wifi, elle bloquerait les suivantes.
+ * (`AbortSignal.timeout` manque aux vieux téléphones.)
+ */
 function timeoutSignal(ms: number): AbortSignal {
   const controller = new AbortController();
   setTimeout(() => controller.abort(), ms);
   return controller.signal;
 }
+
+/** Coupure que rien ne signale (wifi saturé) : nouvel essai tant que la page est ouverte. */
+const RETRY_MS = 20_000;
 
 /**
  * Envoie une note en base (insert-only ; la plus récente fait foi). « refused » : la base n'en voudra
@@ -186,32 +192,32 @@ export function createFeedbackSync(
     timer = null;
     if (sending) return;
     sending = true;
-    let failed = false;
-    try {
-      for (let lotId: string | undefined; !failed && (lotId = Object.keys(dirty)[0]); ) {
-        const at = changes[lotId];
-        const note = snapshot(lotId);
-        const result = note ? await pushFeedback({ tastingId, lotId, ...note }) : "refused";
-        if (result === "failed") failed = true;
-        else if (at === changes[lotId]) {
-          delete dirty[lotId];
-          feedbackDirty.save(tastingId, dirty);
-        }
-        if (result === "saved") onSaved();
+    let lotId: string | undefined;
+    while ((lotId = Object.keys(dirty)[0])) {
+      const at = changes[lotId];
+      const note = snapshot(lotId);
+      const result = note ? await pushFeedback({ tastingId, lotId, ...note }) : "refused";
+      if (result === "failed") {
+        if (!timer && !closed) plan(RETRY_MS);
+        break;
       }
-    } finally {
-      sending = false;
+      if (at === changes[lotId]) {
+        delete dirty[lotId];
+        feedbackDirty.save(tastingId, dirty);
+      }
+      if (result === "saved") onSaved();
     }
-    /* Coupure que rien ne signale (wifi saturé) : on réessaie tant que la page est ouverte. */
-    if (failed && !timer && !closed) plan(20_000);
+    sending = false;
   }
 
   return {
     /** La note de ce lot a changé : envoyée dans `delay` ms, avec les autres en attente. */
     changed(lotId: string, delay = 0) {
-      dirty[lotId] = true;
       changes[lotId] = (changes[lotId] ?? 0) + 1;
-      feedbackDirty.save(tastingId, dirty);
+      if (!dirty[lotId]) {
+        dirty[lotId] = true;
+        feedbackDirty.save(tastingId, dirty);
+      }
       plan(delay);
     },
     /** Réseau revenu ou page rouverte : ce qui attend part maintenant. */
@@ -281,7 +287,7 @@ async function savePreorder(opts: {
       p_phone: opts.profile.phone,
       p_confirm: opts.confirm ?? false,
       p_request_key: opts.requestKey,
-    });
+    }).abortSignal(timeoutSignal(15_000));
     if (error) void reloadIfOutdated();
     return !error;
   } catch {
@@ -303,6 +309,7 @@ export function createPreorderSync(
   let queue: Promise<unknown> = Promise.resolve();
   /** Numéro du dernier changement : seul son envoi réussi marque le panier comme enregistré. */
   let version = 0;
+  let closed = false;
   /** Clé de confirmation du panier (aussi en mémoire : sans localStorage, elle survit aux nouveaux essais). */
   let key: string | null = confirmKey.get(tastingId);
 
@@ -322,18 +329,21 @@ export function createPreorderSync(
   }
 
   /** Enregistrement différé du panier, tel qu'il sera au moment de l'envoi. */
-  function save() {
+  function save(delay = 700) {
     const v = ++version;
     preorderDirty.save(tastingId, true);
     if (timer) clearTimeout(timer);
     timer = setTimeout(async () => {
-      if ((await push()) && v === version) preorderDirty.save(tastingId, false);
-    }, 700);
+      const ok = await push();
+      if (v !== version) return;
+      if (ok) preorderDirty.save(tastingId, false);
+      else if (!closed) save(RETRY_MS);
+    }, delay);
   }
 
   return {
     /** Le panier ou les coordonnées ont changé : enregistrés sous peu. */
-    schedule: save,
+    schedule: () => save(),
     /** Changement pas encore enregistré (hors ligne, page quittée) : on le renvoie. */
     resume() {
       if (preorderDirty.get(tastingId)) save();
@@ -352,6 +362,7 @@ export function createPreorderSync(
     },
     /** En quittant la page : un changement de moins de 700 ms est envoyé quand même. */
     flush() {
+      closed = true;
       if (timer) void push();
     },
   };
@@ -429,56 +440,61 @@ export function createHostPosition(
 ) {
   /** Produits que la base peut porter du fait de cet appareil. */
   let known = new Set<string>();
-  /** Change à chaque déplacement ou écriture : une lecture commencée avant n'est plus bonne. */
-  let stamp = 0;
+  /** Change à chaque enregistrement : une lecture commencée avant n'est plus bonne. */
+  let saves = 0;
   let writing = false;
 
-  async function write(position: number): Promise<boolean> {
+  const programme = (row: { tasting_lot: { lot_id: string; order: number }[] }) =>
+    [...row.tasting_lot].sort((a, b) => a.order - b.order).map((l) => l.lot_id);
+
+  /** Écrit le rang, et rend le produit qui s'y trouve en base ; null si l'écriture n'a pas abouti. */
+  async function write(position: number): Promise<string | null> {
     try {
       /* `select` : une session expirée ne modifie aucune ligne, sans erreur. */
       const { data, error } = await supabase
         .from("tasting")
         .update({ live_position: position })
         .eq("id", tastingId)
-        .select("id")
+        .select("tasting_lot ( lot_id, order )")
         .abortSignal(timeoutSignal(10_000));
       if (error) console.warn("live_position non enregistrée :", error.message);
-      return !!data?.length;
+      return data?.length ? (programme(data[0])[position] ?? null) : null;
     } catch {
-      return false;
+      return null;
     }
   }
 
   /** Enregistre la position affichée ; une écriture à la fois, la dernière position gagne. */
   async function save() {
-    stamp++;
+    saves++;
     if (writing) return;
     writing = true;
-    for (let position = -1; position !== view.position(); ) {
+    let position: number;
+    do {
       position = view.position();
       const lotId = view.lotIds()[position];
       known.add(lotId);
-      if (await write(position)) known = new Set([lotId]);
-      stamp++;
-    }
+      const written = await write(position);
+      if (written === lotId) known = new Set([lotId]);
+      /* Déroulé changé entre-temps : ce rang est un autre produit, `check` corrigera. */
+      else if (written) known.add(written);
+    } while (position !== view.position());
     writing = false;
   }
 
   return {
     save,
-    /** Départ : `position` est celle de la base. */
-    start(position: number) {
-      stamp++;
-      known = new Set([view.lotIds()[position]]);
+    /** Départ : la position affichée est celle de la base. */
+    start() {
+      known = new Set([view.lotIds()[view.position()]]);
     },
     /**
-     * Relit la base et suit l'autre animateur s'il a avancé. `changed` : le déroulé a changé ;
-     * `confirmed` : la base porte bien le produit affiché ici. Une lecture ratée ne change rien.
+     * Relit la base et suit l'autre animateur s'il a avancé. Vrai si la base porte bien le produit affiché
+     * ici. Une lecture ratée ne change rien.
      */
-    async check(): Promise<{ changed: boolean; confirmed: boolean }> {
-      const unread = { changed: false, confirmed: false };
-      const at = stamp;
-      const stale = () => writing || at !== stamp;
+    async check(): Promise<boolean> {
+      if (writing) return false;
+      const at = saves;
       try {
         const { data } = await supabase
           .from("tasting")
@@ -486,13 +502,13 @@ export function createHostPosition(
           .eq("id", tastingId)
           .abortSignal(timeoutSignal(4000))
           .maybeSingle();
-        const ids = [...(data?.tasting_lot ?? [])].sort((a, b) => a.order - b.order).map((l) => l.lot_id);
-        if (!data || !ids.length || stale()) return unread;
+        const ids = data ? programme(data) : [];
+        if (!data || !ids.length || at !== saves) return false;
 
         let lots: { id: string }[] | null = null;
         if (ids.join() !== view.lotIds().join()) {
           lots = await view.loadLots();
-          if (lots?.map((l) => l.id).join() !== ids.join() || stale()) return unread;
+          if (lots?.map((l) => l.id).join() !== ids.join() || at !== saves) return false;
         }
 
         const mine = view.lotIds()[view.position()];
@@ -501,9 +517,9 @@ export function createHostPosition(
         view.show(ids.indexOf(keep ? mine : stored), lots);
         if (!keep) known = new Set([stored]);
         else if (mine !== stored) void save();
-        return { changed: lots != null, confirmed: !keep || mine === stored };
+        return !keep || mine === stored;
       } catch {
-        return unread;
+        return false;
       }
     },
   };
