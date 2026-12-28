@@ -248,7 +248,7 @@
           {#if toProcess}
             <p class="to-process">
               <strong>{webOrdersToProcessLabel(toProcess)}</strong> : à encaisser, à vérifier ou à remettre au client. Une commande n’est plus
-              comptée une fois sa vente encaissée à la réception, ou marquée « Livrée » si elle était payée en ligne.
+              comptée une fois encaissée à la réception, ou marquée « Livrée » si elle était payée d’avance (en ligne, virement).
             </p>
           {/if}
           {#if !orders.length}
