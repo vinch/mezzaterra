@@ -70,15 +70,16 @@ export function orderPath(orderId: string): string {
  * Le client revient au panier sans avoir payé : session Stripe fermée et stock libéré tout de suite, sinon
  * il buterait sur ses propres bouteilles réservées (31 à 40 min). Désignée par son identifiant ou par sa
  * tentative. `standing` : la commande tient (payée, ou à payer à la réception), le client doit la voir au
- * lieu d'en refaire une ; `released` : elle n'existe plus ; ni l'un ni l'autre : introuvable, ou Stripe
- * injoignable (session peut-être encore payable : la réservation reste).
+ * lieu d'en refaire une ; `released` : il n'en reste rien (ou elle n'a jamais existé) ; ni l'un ni
+ * l'autre : base ou Stripe injoignable (session peut-être encore payable : la réservation reste).
  */
 export async function releaseWebOrder(
   db: SupabaseClient<Database>,
   order: { id: string } | { attempt_id: string },
 ): Promise<{ standing: string | null; released: boolean }> {
-  const { data } = await db.from("web_order").select("id, status, stripe_session_id").match(order).maybeSingle();
-  if (!data) return { standing: null, released: false };
+  const { data, error: e } = await db.from("web_order").select("id, status, stripe_session_id").match(order).maybeSingle();
+  /* 42703 : colonne attempt_id absente avant la migration 20261228151000, aucune tentative n'est suivie. */
+  if (!data) return { standing: null, released: !e || e.code === "42703" };
   if (data.status === "expired") return { standing: null, released: true };
   if (data.status !== "open") return { standing: data.id, released: false };
   if (data.stripe_session_id) {
