@@ -238,8 +238,9 @@ schéma ; sans elle, le nouveau ne voit simplement aucune réservation).
 paiement au lieu d'en créer d'autres (une tentative expirée ne se rouvre pas ; un panier sans identifiant
 reste accepté). Le panier envoie aussi le total affiché : s'il a changé, `create_web_order` refuse et donne le
 nouveau. `payment.alerted_at` : date de l'alerte email d'un paiement ; tant qu'elle manque, le webhook
-répond une erreur et Stripe le rejoue. À appliquer avant de déployer le code, après la précédente (l'ancien code
-marche sur le nouveau schéma ; sans elle, le nouveau marche sans ces protections).
+répond une erreur et Stripe le rejoue (un jour au plus si la vente est bien passée « Payée »). À appliquer avant
+de déployer le code, après la précédente (l'ancien code marche sur le nouveau schéma ; sans elle, le nouveau
+marche sans ces protections).
 
 Aucun paiement en ligne (boutique ou lien `/paiement`) n'est ouvert s'il ne peut pas être enregistré : clé
 Stripe, secret du webhook et clé `service_role` présents, et pas de clé de test hors d'une base de test

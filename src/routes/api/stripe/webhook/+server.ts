@@ -34,6 +34,8 @@ const ORDER_NOTES: Record<string, string> = {
   already_settled: "Cette commande était déjà payée : ce paiement en double est à rembourser depuis Stripe.",
   order_missing: "Commande en ligne introuvable : rien n’a été enregistré, ce paiement est à rembourser depuis Stripe.",
 };
+/** Durée des essais d'alerte pour une vente passée à « Payée ». */
+const ALERT_RETRY_S = 24 * 60 * 60;
 type Db = NonNullable<ReturnType<typeof supabaseAdmin>>;
 
 function paymentReference(session: Stripe.Checkout.Session): string {
@@ -115,11 +117,17 @@ export const POST: RequestHandler = async ({ request }) => {
   const { outcome } = data as { outcome: string };
   /* Paiement enregistré, quoi qu'il arrive ensuite. Son alerte part une seule fois (payment.alerted_at) ;
      ratée, l'erreur 500 fait rejouer l'événement par Stripe (jusqu'à 3 jours) et elle est renvoyée. Même
-     clé à chaque essai : si seule la réponse de Resend s'est perdue, il ignore le doublon (24 h). */
+     clé à chaque essai : si seule la réponse de Resend s'est perdue, il ignore le doublon (24 h). Vente
+     « Payée » normalement : un jour d'essais au plus, pour qu'une longue panne des emails ne fasse pas
+     échouer chaque paiement (Stripe pourrait couper un webhook toujours en erreur). */
   const { data: payment } = await db.from("payment").select("alerted_at").eq("reference", reference).maybeSingle();
   if (payment?.alerted_at) return Response.json({ received: true });
   const sent = await notify(ctx, target.notes[outcome] ?? `Résultat inattendu : ${outcome}.`, session.amount_total, outcome, reference);
-  if (sent === "failed") error(500, "Alerte de paiement non envoyée");
+  if (sent === "failed") {
+    if (outcome !== "paid" || Date.now() / 1000 - event.created < ALERT_RETRY_S) error(500, "Alerte de paiement non envoyée");
+    console.error(`Paiement ${reference} enregistré, alerte abandonnée après un jour d'essais`);
+    return Response.json({ received: true });
+  }
   if (sent === "disabled") console.error(`Paiement ${reference} enregistré (${outcome}), alerte email non configurée`);
   else await db.from("payment").update({ alerted_at: new Date().toISOString() }).eq("reference", reference);
   return Response.json({ received: true });
