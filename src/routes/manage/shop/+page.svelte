@@ -3,6 +3,8 @@
   import { errorMessage } from "#lib/async.ts";
   import { supabase } from "#lib/supabase.ts";
   import { formatDate, formatEUR, toNumber } from "#lib/format.ts";
+  import { localIsoDate } from "#lib/dates.ts";
+  import { countWebOrdersToProcess, webOrdersToProcessLabel } from "#lib/webOrders.ts";
   import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
   import Button from "#lib/ui/Button.svelte";
   import Card from "#lib/ui/Card.svelte";
@@ -47,33 +49,40 @@
     total: (o: WebOrder) => o.total,
   };
 
+  let { data } = $props();
+
   let loading = $state(true);
   let error = $state("");
   let success = $state("");
   let setting = $state<Setting | null>(null);
   let orders = $state.raw<WebOrder[]>([]);
+  let toProcess = $state(0);
   let orderSort = $state<SortState<keyof typeof ORDER_SORT_VALUES>>({ key: "date", dir: "desc" });
   let sortedOrders = $derived(sortedBy(orders, orderSort, ORDER_SORT_VALUES));
   let form = $state({ pickup_address: "", delivery_fee: "", free_delivery_from: "", delivery_postcodes: "" });
   let saving = $state(false);
   let confirmOpen = $state(false);
 
+  /** Paiement en ligne choisi, mais le serveur ne peut pas le prendre. */
+  let onlineBlocked = $derived(!!data.paymentBlocker && !!setting?.online_payment);
   let previewHref = $derived(setting ? `/apercu-boutique?t=${setting.preview_token}` : "");
 
   onMount(async () => {
     try {
-      const [s, o] = await Promise.all([
+      const [s, o, count] = await Promise.all([
         supabase.from("shop_setting").select("*").maybeSingle(),
         supabase
           .from("web_order")
           .select("id, created_at, status, expires_at, fulfilment, total, first_name, last_name, preview, sale_id, sale ( status )")
           .order("created_at", { ascending: false })
           .limit(50),
+        countWebOrdersToProcess(),
       ]);
       if (s.error || !s.data) throw new Error(s.error?.message ?? "Réglages de la boutique introuvables (migration appliquée ?)");
       if (o.error) throw new Error(o.error.message);
       setting = s.data;
       orders = o.data ?? [];
+      toProcess = count;
       form = {
         pickup_address: s.data.pickup_address ?? "",
         delivery_fee: String(s.data.delivery_fee ?? 0),
@@ -159,7 +168,7 @@
     {#if success}<div class="success-message" role="status">{success}</div>{/if}
     {#if setting}
       <div class="cards">
-        <Card title="Vente en ligne" subtitle={setting.enabled ? "Ouverte : les visiteurs peuvent commander." : "Fermée : le site propose « Commander » vers le formulaire de contact."}>
+        <Card title="Vente en ligne" subtitle={onlineBlocked && setting.enabled ? "Ouverte, mais personne ne peut commander : voir « Paiement »." : setting.enabled ? "Ouverte : les visiteurs peuvent commander." : "Fermée : le site propose « Commander » vers le formulaire de contact."}>
           <div class="ui-row-actions">
             <Button variant="secondary" onclick={() => (confirmOpen = true)}>
               {setting.enabled ? "Fermer la vente en ligne" : "Ouvrir la vente en ligne"}
@@ -177,10 +186,16 @@
         </Card>
 
         <Card title="Paiement">
+          {#if onlineBlocked}
+            <div class="warning-message" role="alert">
+              La boutique reste fermée pour les visiteurs : elle demande un paiement en ligne qui ne peut pas être pris. {data.paymentBlocker}
+              En attendant, choisissez « À la réception ».
+            </div>
+          {/if}
           <div class="ui-row-actions" role="radiogroup" aria-label="Paiement des commandes">
             {#each [{ online: false, label: "À la réception" }, { online: true, label: "En ligne (Stripe)" }] as o (o.online)}
               <label class="ui-chip">
-                <input type="radio" name="shop-payment" checked={setting.online_payment === o.online} onchange={() => savePayment(o.online)} />
+                <input type="radio" name="shop-payment" checked={setting.online_payment === o.online} disabled={o.online && !!data.paymentBlocker} onchange={() => savePayment(o.online)} />
                 {o.label}
               </label>
             {/each}
@@ -192,6 +207,7 @@
             {:else}
               Le client commande sans payer et règle à la réception, {PAY_ON_DELIVERY_METHODS}. La commande crée une vente « En attente », qui
               réserve son stock : marquez-la payée à l’encaissement, ou supprimez-la si le client se désiste.
+              {#if data.paymentBlocker}Le paiement en ligne ne peut pas être choisi pour l’instant. {data.paymentBlocker}{/if}
             {/if}
           </p>
         </Card>
@@ -229,6 +245,12 @@
         </Card>
 
         <Card title="Commandes en ligne" subtitle="Les 50 dernières ; une commande payée devient une vente.">
+          {#if toProcess}
+            <p class="to-process">
+              <strong>{webOrdersToProcessLabel(toProcess)}</strong> : à encaisser, à vérifier ou à remettre au client. Une commande n’est plus
+              comptée une fois sa vente encaissée à la réception, ou marquée « Livrée » si elle était payée en ligne.
+            </p>
+          {/if}
           {#if !orders.length}
             <EmptyState title="Aucune commande en ligne" compact />
           {:else}
@@ -247,7 +269,7 @@
                 {#each sortedOrders as o (o.id)}
                   {const st = $derived(status(o))}
                   <tr>
-                    <td>{formatDate(o.created_at)}</td>
+                    <td>{formatDate(localIsoDate(o.created_at))}</td>
                     <td>{o.first_name} {o.last_name}{#if o.preview}<span class="t-muted"> · aperçu</span>{/if}</td>
                     <td>{o.fulfilment === "delivery" ? "Livraison" : "Retrait"}</td>
                     <td>{o.status === "placed" ? "À la réception" : "En ligne"}</td>
@@ -287,5 +309,9 @@
 
   .hint {
     margin: 12px 0 0;
+  }
+
+  .to-process {
+    margin: 0 0 12px;
   }
 </style>

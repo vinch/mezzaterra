@@ -399,6 +399,7 @@
             {#each ["Invitation", "Rappel aux inscrits", "Message libre"] as t}
               <label class="ui-chip"><input type="radio" bind:group={demoTemplate} value={t} /> {t}</label>
             {/each}
+            <label class="ui-chip"><input type="radio" name="demo-template-off" disabled /> Indisponible (raison écrite à côté)</label>
           </div>
         </section>
 
