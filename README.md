@@ -238,6 +238,27 @@ payée puis livrée (facture déjà numérotée). Indépendante du code, à appl
 n'imprime plus cette note. Un réassort ne s'ajoute plus à une ligne de bouteilles offertes (0 €) : il fait
 sa propre ligne, à son prix. Indépendante du code, à appliquer avant de le déployer.
 
+Dégustations et soirée en direct (deep review du 28/12/2026), quatre migrations **avant** de déployer le
+code, puis deux **après** (`supabase db push` applique tout ce qui est dans le dossier : mettre les deux
+dernières de côté le temps du déploiement) :
+
+- `20261228130000_tasting_waitlist_order.sql` (avant) : les places libres vont d'abord à la liste
+  d'attente (`tasting_seats_held`, ceux qui tiennent dans les places libres) ; `tasting_availability` les
+  retire de `seats_left`, et qui attend déjà reçoit « waitlist ». Confirmer ou « Retirer » dans Piloter.
+- `20261228131000_live_order_replace.sql` (avant, obligatoire) : une confirmation de soirée renvoyée avec la
+  même clé remplace la demande encore à traiter au lieu d'en créer une seconde ; déjà vendue, seules les
+  bouteilles en plus font une nouvelle demande. Pas de commande avant le jour de la dégustation.
+- `20261228132000_tasting_live_position_follow.sql` (avant) : programme modifié pendant la soirée,
+  `live_position` reste sur le produit servi.
+- `20261228133000_tasting_feedback_lot_check.sql` (avant) : une note n'est acceptée que sur un produit de
+  la dégustation.
+- `20261228135000_tasting_public_columns.sql` (après) : les visiteurs ne lisent plus que les colonnes
+  publiques de `tasting` (`TASTING_PUBLIC_COLUMNS`), sans les notes internes ni le lieu. Une nouvelle
+  colonne publique s'ajoute aux deux endroits.
+- `20261228135500_registration_server_only.sql` (après, une fois `SUPABASE_SERVICE_ROLE_KEY` vérifiée sur
+  Vercel) : `register_for_tasting` n'est plus ouverte à la clé publique. Le formulaire passe par
+  `/api/registration`, avec le CAPTCHA Turnstile.
+
 `20261228150000_stock_reservations.sql` : toutes les ventes « En attente » réservent leurs bouteilles
 (`web_order_reserved`), celles saisies dans la gestion comprises. Le site ne les propose plus ; le formulaire
 Ventes et l'assistant les déduisent du stock (`admin_lot_reservations`, admins seulement, sans la vente

@@ -1,6 +1,7 @@
 import { browser } from "$app/env";
 import { updated } from "$app/state";
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { timeoutSignal } from "./async";
 import { escapeLike, fetchAllRows, supabase } from "./supabase";
 import { readLocal, writeLocal } from "./storage";
 
@@ -107,23 +108,33 @@ export const localFavorites = perTasting<Record<string, true>>("mz-favorites", (
 const preorderDirty = perTasting<boolean>("mz-preorder-dirty", (v) => v === true);
 /**
  * Clé de la confirmation en cours : reprise tant que la confirmation n'a pas abouti (réponse perdue,
- * nouvel essai), elle évite une seconde demande pour le même panier. Un panier modifié en reçoit une neuve.
+ * nouvel essai), même si le panier change entre-temps. Si la première est arrivée quand même, la
+ * suivante la remplace au lieu de créer une seconde demande.
  */
 const confirmKey = perTasting<string | null>("mz-confirm-key", (v) => (typeof v === "string" ? v : null));
+
+/** Notes changées mais pas encore en base (clé : identifiant du lot) : renvoyées comme le panier. */
+const feedbackDirty = perTasting<Record<string, true>>("mz-ratings-dirty", (v) => v ?? {});
 
 /** Position valide dans un déroulé de `count` produits (0 si vide). */
 export function clampPosition(p: number, count: number): number {
   return Math.max(0, Math.min(Math.max(0, count - 1), Math.round(p)));
 }
 
-/** Envoie une note en base (insert-only ; la plus récente fait foi). Silencieux en cas d'échec. */
-export async function pushFeedback(opts: {
+/** Coupure que rien ne signale (wifi saturé) : nouvel essai tant que la page est ouverte. */
+const RETRY_MS = 20_000;
+
+/**
+ * Envoie une note en base (insert-only ; la plus récente fait foi). « refused » : la base n'en voudra
+ * jamais (soirée passée, produit retiré du déroulé) ; « failed » : à renvoyer.
+ */
+async function pushFeedback(opts: {
   tastingId: string;
   lotId: string;
   rating: number | null;
   comment: string;
   profile: GuestProfile;
-}): Promise<boolean> {
+}): Promise<"saved" | "refused" | "failed"> {
   try {
     const name = guestName(opts.profile);
     const { error } = await supabase.from("tasting_feedback").insert({
@@ -134,12 +145,82 @@ export async function pushFeedback(opts: {
       guest_email: opts.profile.email.trim().toLowerCase() || null,
       rating: opts.rating,
       comment: opts.comment.trim().slice(0, 1000) || null,
-    });
-    if (error) void reloadIfOutdated();
-    return !error;
+    }).abortSignal(timeoutSignal(15_000));
+    if (!error) return "saved";
+    /* Codes Postgres : valeur ou référence invalide (22, 23), refus de la policy (42501). */
+    if (/^(22|23|42501)/.test(error.code ?? "")) return "refused";
+    void reloadIfOutdated();
+    return "failed";
   } catch {
-    return false;
+    return "failed";
   }
+}
+
+/**
+ * Envoi des notes d'un téléphone. Une note changée est marquée « pas en base » dans le localStorage et
+ * renvoyée jusqu'à ce qu'elle y soit : au retour du réseau, à la note suivante, à la réouverture.
+ * Un envoi à la fois, note lue au moment de l'envoi : une ancienne note n'arrive jamais après la nouvelle.
+ */
+export function createFeedbackSync(
+  tastingId: string,
+  snapshot: (lotId: string) => { rating: number | null; comment: string; profile: GuestProfile } | null,
+  onSaved: () => void,
+) {
+  const dirty: Record<string, true> = feedbackDirty.get(tastingId);
+  /** Nombre de changements par lot : une note changée pendant son envoi repart. */
+  const changes: Record<string, number> = {};
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let sending = false;
+  let closed = false;
+
+  function plan(delay: number) {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => void send(), delay);
+  }
+
+  async function send() {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    if (sending) return;
+    sending = true;
+    let lotId: string | undefined;
+    while ((lotId = Object.keys(dirty)[0])) {
+      const at = changes[lotId];
+      const note = snapshot(lotId);
+      const result = note ? await pushFeedback({ tastingId, lotId, ...note }) : "refused";
+      if (result === "failed") {
+        if (!timer && !closed) plan(RETRY_MS);
+        break;
+      }
+      if (at === changes[lotId]) {
+        delete dirty[lotId];
+        feedbackDirty.save(tastingId, dirty);
+      }
+      if (result === "saved") onSaved();
+    }
+    sending = false;
+  }
+
+  return {
+    /** La note de ce lot a changé : envoyée dans `delay` ms, avec les autres en attente. */
+    changed(lotId: string, delay = 0) {
+      changes[lotId] = (changes[lotId] ?? 0) + 1;
+      if (!dirty[lotId]) {
+        dirty[lotId] = true;
+        feedbackDirty.save(tastingId, dirty);
+      }
+      plan(delay);
+    },
+    /** Réseau revenu ou page rouverte : ce qui attend part maintenant. */
+    resume() {
+      void send();
+    },
+    /** En quittant la page : un dernier envoi. Ce qui échoue repartira à la réouverture. */
+    close() {
+      closed = true;
+      void send();
+    },
+  };
 }
 
 export type FeedbackRow = {
@@ -197,7 +278,7 @@ async function savePreorder(opts: {
       p_phone: opts.profile.phone,
       p_confirm: opts.confirm ?? false,
       p_request_key: opts.requestKey,
-    });
+    }).abortSignal(timeoutSignal(15_000));
     if (error) void reloadIfOutdated();
     return !error;
   } catch {
@@ -219,6 +300,7 @@ export function createPreorderSync(
   let queue: Promise<unknown> = Promise.resolve();
   /** Numéro du dernier changement : seul son envoi réussi marque le panier comme enregistré. */
   let version = 0;
+  let closed = false;
   /** Clé de confirmation du panier (aussi en mémoire : sans localStorage, elle survit aux nouveaux essais). */
   let key: string | null = confirmKey.get(tastingId);
 
@@ -238,26 +320,21 @@ export function createPreorderSync(
   }
 
   /** Enregistrement différé du panier, tel qu'il sera au moment de l'envoi. */
-  function save() {
+  function save(delay = 700) {
     const v = ++version;
     preorderDirty.save(tastingId, true);
     if (timer) clearTimeout(timer);
     timer = setTimeout(async () => {
-      if ((await push()) && v === version) preorderDirty.save(tastingId, false);
-    }, 700);
+      const ok = await push();
+      if (v !== version) return;
+      if (ok) preorderDirty.save(tastingId, false);
+      else if (!closed) save(RETRY_MS);
+    }, delay);
   }
 
   return {
-    /** Le panier a changé : enregistré sous peu, et une confirmation future est une nouvelle demande. */
-    schedule() {
-      if (key) {
-        key = null;
-        confirmKey.save(tastingId, null);
-      }
-      save();
-    },
-    /** Coordonnées changées, panier identique : enregistré sous peu, même demande s'il est déjà confirmé. */
-    sync: save,
+    /** Le panier ou les coordonnées ont changé : enregistrés sous peu. */
+    schedule: () => save(),
     /** Changement pas encore enregistré (hors ligne, page quittée) : on le renvoie. */
     resume() {
       if (preorderDirty.get(tastingId)) save();
@@ -276,13 +353,15 @@ export function createPreorderSync(
     },
     /** En quittant la page : un changement de moins de 700 ms est envoyé quand même. */
     flush() {
+      closed = true;
       if (timer) void push();
     },
   };
 }
 
 type LiveEvents = {
-  onPosition?: (position: number) => void;
+  /** `lotId` : produit servi (absent si l'animateur a une ancienne version de la page). */
+  onPosition?: (position: number, lotId: string | null) => void;
   onSyncRequest?: () => void;
   onStatus?: (connected: boolean) => void;
 };
@@ -308,7 +387,7 @@ export function joinLiveChannel(
   channel
     .on("broadcast", { event: "position" }, ({ payload }) => {
       const p = Number(payload?.position);
-      if (Number.isFinite(p)) events.onPosition?.(p);
+      if (Number.isFinite(p)) events.onPosition?.(p, typeof payload?.lot_id === "string" ? payload.lot_id : null);
     })
     .on("broadcast", { event: "sync-request" }, () => events.onSyncRequest?.())
     .on("presence", { event: "sync" }, () => {
@@ -325,10 +404,123 @@ export function joinLiveChannel(
   return channel;
 }
 
-export function broadcastPosition(channel: RealtimeChannel, position: number) {
-  return channel.send({ type: "broadcast", event: "position", payload: { position } });
+/** `lotId` accompagne la position : un téléphone dont le déroulé n'est plus à jour s'en rend compte. */
+export function broadcastPosition(channel: RealtimeChannel, position: number, lotId: string) {
+  return channel.send({ type: "broadcast", event: "position", payload: { position, lot_id: lotId } });
 }
 
 export function requestSync(channel: RealtimeChannel) {
   return channel.send({ type: "broadcast", event: "sync-request", payload: {} });
+}
+
+/**
+ * Position de la soirée côté animateur, quand Piloter est ouvert sur plusieurs appareils : la base fait foi,
+ * mais seul un changement venu d'ailleurs déplace celui-ci. Une valeur que cet appareil a pu écrire
+ * lui-même (dernière enregistrée, ou tentée sans réponse) ne le fait jamais reculer : il la corrige.
+ * On compare les produits, pas les rangs : le déroulé peut changer pendant la soirée.
+ */
+export function createHostPosition(
+  tastingId: string,
+  view: {
+    lotIds: () => string[];
+    position: () => number;
+    /** Déroulé à jour ; null si la lecture échoue. */
+    loadLots: () => Promise<{ id: string }[] | null>;
+    show: (position: number, lots: { id: string }[] | null) => void;
+  },
+) {
+  /** Produits que la base peut porter du fait de cet appareil. */
+  let known = new Set<string>();
+  /** Change à chaque enregistrement : une lecture commencée avant n'est plus bonne. */
+  let saves = 0;
+  /** Lectures numérotées : une réponse en retard sur une lecture plus récente ne compte plus. */
+  let reads = 0;
+  let lastRead = 0;
+  let writing = false;
+
+  const programme = (row: { tasting_lot: { lot_id: string; order: number }[] }) =>
+    [...row.tasting_lot].sort((a, b) => a.order - b.order).map((l) => l.lot_id);
+
+  /** Écrit le rang, et rend le produit qui s'y trouve en base ; null si l'écriture n'a pas abouti. */
+  async function write(position: number): Promise<string | null> {
+    try {
+      /* `select` : une session expirée ne modifie aucune ligne, sans erreur. */
+      const { data, error } = await supabase
+        .from("tasting")
+        .update({ live_position: position })
+        .eq("id", tastingId)
+        .select("tasting_lot ( lot_id, order )")
+        .abortSignal(timeoutSignal(10_000));
+      if (error) console.warn("live_position non enregistrée :", error.message);
+      return data?.length ? (programme(data[0])[position] ?? null) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Enregistre la position affichée ; une écriture à la fois, la dernière position gagne. Vrai si c'est fait. */
+  async function save(): Promise<boolean> {
+    saves++;
+    if (writing) return false;
+    writing = true;
+    let position: number;
+    let saved: boolean;
+    do {
+      position = view.position();
+      const lotId = view.lotIds()[position];
+      known.add(lotId);
+      const written = await write(position);
+      saved = written === lotId;
+      if (saved) known = new Set([lotId]);
+      /* Déroulé changé entre-temps : ce rang est un autre produit, `check` corrigera. */
+      else if (written) known.add(written);
+    } while (position !== view.position());
+    writing = false;
+    return saved;
+  }
+
+  return {
+    save,
+    /** Départ : la position affichée est celle de la base. */
+    start() {
+      known = new Set([view.lotIds()[view.position()]]);
+    },
+    /**
+     * Relit la base et suit l'autre animateur s'il a avancé. Vrai si la base porte bien le produit affiché
+     * ici. Une lecture ratée ne change rien.
+     */
+    async check(): Promise<boolean> {
+      if (writing) return false;
+      const at = saves;
+      const read = ++reads;
+      const stale = () => at !== saves || read < lastRead;
+      try {
+        const { data } = await supabase
+          .from("tasting")
+          .select("live_position, tasting_lot ( lot_id, order )")
+          .eq("id", tastingId)
+          .abortSignal(timeoutSignal(4000))
+          .maybeSingle();
+        const ids = data ? programme(data) : [];
+        if (!data || !ids.length || stale()) return false;
+        lastRead = read;
+
+        let lots: { id: string }[] | null = null;
+        if (ids.join() !== view.lotIds().join()) {
+          lots = await view.loadLots();
+          if (lots?.map((l) => l.id).join() !== ids.join() || stale()) return false;
+        }
+
+        const mine = view.lotIds()[view.position()];
+        const stored = ids[clampPosition(data.live_position ?? 0, ids.length)];
+        const keep = known.has(stored) && ids.includes(mine);
+        view.show(ids.indexOf(keep ? mine : stored), lots);
+        if (keep && mine !== stored) void save();
+        else known = new Set([stored]);
+        return !keep || mine === stored;
+      } catch {
+        return false;
+      }
+    },
+  };
 }
