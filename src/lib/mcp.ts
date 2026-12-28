@@ -76,8 +76,8 @@ export const MCP_TOOLS = {
   create_sale: {
     title: "Créer une vente",
     description:
-      "Crée une vente « En attente » pour un client, au prix catalogue sauf prix précisé, dans la limite du stock de chaque lot. Le stock sort et la facture est numérotée quand la vente passe à « Payée », dans la gestion.",
-    summary: "Crée une vente « En attente » au prix catalogue (ou au prix dit), dans la limite du stock. On la passe à « Payée » dans Ventes : le stock sort et la facture est numérotée.",
+      "Crée une vente « En attente » pour un client, au prix catalogue sauf prix précisé, dans la limite du stock de chaque lot. Elle est rattachée à la dégustation du jour s'il n'y en a qu'une. Le stock sort et la facture est numérotée quand la vente passe à « Payée », dans la gestion.",
+    summary: "Crée une vente « En attente » au prix catalogue (ou au prix dit), dans la limite du stock, rattachée à la dégustation du jour s’il n’y en a qu’une. On la passe à « Payée » dans Ventes : le stock sort et la facture est numérotée.",
     example: "Vends six Montepulciano Arabona 2023 à Marie Dupont, elle paie en liquide.",
     access: "write",
   },
