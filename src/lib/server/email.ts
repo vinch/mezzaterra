@@ -64,16 +64,18 @@ function networkFailure(e: unknown): string {
   return cause ? `${message} (${cause.code ?? String(cause)})` : message;
 }
 
+type ResendPath = "/emails" | "/emails/batch";
+
 /**
- * POST sur l'API Resend (`/emails` ou `/emails/batch`) avec la clé du serveur : motif de l'échec,
- * ou `null` si l'envoi est accepté. Ne lève jamais : une erreur réseau ou un délai dépassé est un
- * échec comme un autre. `idempotencyKey` : Resend ignore un second envoi de même clé (24 h).
+ * POST sur l'API Resend (`/emails` ou `/emails/batch`) avec la clé du serveur : code HTTP et corps de
+ * la réponse. Ne lève jamais : `status` est `null` sans réponse (erreur réseau, délai dépassé), et
+ * l'email est alors peut-être parti. `idempotencyKey` : Resend ignore un second envoi de même clé (24 h).
  */
-export async function resendPost(
-  path: "/emails" | "/emails/batch",
+export async function resendCall(
+  path: ResendPath,
   payload: unknown,
   idempotencyKey?: string,
-): Promise<string | null> {
+): Promise<{ status: number | null; body: string }> {
   try {
     const res = await fetch(`https://api.resend.com${path}`, {
       method: "POST",
@@ -86,11 +88,17 @@ export async function resendPost(
       signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
     });
     /* Corps lu dans tous les cas : non consommé, il retiendrait la connexion. */
-    const body = await res.text();
-    return res.ok ? null : `${res.status} ${body.slice(0, 200)}`.trim();
+    return { status: res.status, body: await res.text() };
   } catch (e) {
-    return networkFailure(e);
+    return { status: null, body: networkFailure(e) };
   }
+}
+
+/** Même envoi : motif de l'échec, quel qu'il soit, ou `null` si l'email est accepté. */
+export async function resendPost(path: ResendPath, payload: unknown, idempotencyKey?: string): Promise<string | null> {
+  const { status, body } = await resendCall(path, payload, idempotencyKey);
+  if (status === null) return body;
+  return status >= 200 && status < 300 ? null : `${status} ${body.slice(0, 200)}`.trim();
 }
 
 /**

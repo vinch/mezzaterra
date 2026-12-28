@@ -1,5 +1,5 @@
 import { error } from "@sveltejs/kit";
-import { RESEND_API_KEY } from "$app/env/private";
+import { RESEND_API_KEY, TURNSTILE_SECRET_KEY } from "$app/env/private";
 import type { RequestHandler } from "./$types";
 import { CONTACT_MIN_FILL_MS, cleanText, contactReason } from "#lib/contact.ts";
 import { EMAIL_COLORS as C, contactFrom, contactTo, emailEyebrow, emailLayout, escapeHtml, isValidEmail, resendPost } from "#lib/server/email.ts";
@@ -43,9 +43,11 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) throw error(400, "Requête invalide");
 
-  /* Pièges à robots : champ invisible rempli ou formulaire envoyé trop vite → on ignore sans le dire. */
+  /* Pièges à robots : champ invisible rempli ou formulaire envoyé trop vite → on ignore sans le dire.
+     Seulement sans Turnstile : un gestionnaire de mots de passe remplit aussi le champ invisible, et
+     le message d'un vrai visiteur serait perdu. Avec Turnstile, c'est son jeton qui décide (plus bas). */
   const elapsed = typeof body.elapsed === "number" ? body.elapsed : 0;
-  if (cleanText(body.website) || elapsed < CONTACT_MIN_FILL_MS) return Response.json({ ok: true });
+  if (!TURNSTILE_SECRET_KEY && (cleanText(body.website) || elapsed < CONTACT_MIN_FILL_MS)) return Response.json({ ok: true });
 
   const reason = contactReason(cleanText(body.reason)) ?? contactReason("autre")!;
   const firstName = cleanText(body.firstName, 80);
@@ -108,10 +110,12 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     .map(([k, v]) => `${k} : ${v}`)
     .join("\n")}\n\n${message}`;
 
+  /* Une virgule sépare deux adresses (« Dupont, SPRL <…> ») : les signes réservés sortent du nom. */
+  const replyName = name.replace(/[<>()[\]:;@\\,"\s]+/g, " ").trim();
   const send = resendPost("/emails", {
     from: contactFrom(),
     to: [contactTo()],
-    reply_to: name ? `${name.replace(/[<>"]/g, "")} <${email}>` : email,
+    reply_to: replyName ? `${replyName} <${email}>` : email,
     subject: `[Contact] ${reason.label}${subject ? ` — ${subject}` : ""} — ${name}`,
     text,
     html: renderHtml(rows, message),
