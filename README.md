@@ -225,6 +225,27 @@ vente livrée n'étant plus modifiable par `save_sale`. À appliquer avant de d�
 réception » (et non plus « à la remise », qui se confondait avec la réduction d'une ligne), notes
 déjà écrites comprises, sauf sur les ventes facturées. Indépendante du code.
 
+`20261228150000_stock_reservations.sql` : toutes les ventes « En attente » réservent leurs bouteilles
+(`web_order_reserved`), celles saisies dans la gestion comprises. Le site ne les propose plus ; le formulaire
+Ventes et l'assistant les déduisent du stock (`admin_lot_reservations`, admins seulement, sans la vente
+qu'on modifie). Le stock physique (`inventory`) et sa valeur ne changent pas. Une commande payée en ligne
+dont la réservation court encore passe « Payée » dès que ses bouteilles sont là, même si une vente manuelle
+a été saisie entre-temps. À appliquer avant de déployer le code (l'ancien code marche sur le nouveau
+schéma ; sans elle, le nouveau ne voit simplement aucune réservation).
+
+`20261228151000_web_order_attempt.sql` : le panier tire un identifiant par tentative de commande
+(`web_order.attempt_id`, unique) ; renvoyée après une réponse perdue, elle retrouve sa commande et son
+paiement au lieu d'en créer d'autres (une tentative expirée ne se rouvre pas ; un panier sans identifiant
+reste accepté). Le panier envoie aussi le total affiché : s'il a changé, `create_web_order` refuse et donne le
+nouveau. `payment.alerted_at` : date de l'alerte email d'un paiement ; tant qu'elle manque, le webhook
+répond une erreur et Stripe le rejoue. À appliquer avant de déployer le code, après la précédente (l'ancien code
+marche sur le nouveau schéma ; sans elle, le nouveau marche sans ces protections).
+
+Aucun paiement en ligne (boutique ou lien `/paiement`) n'est ouvert s'il ne peut pas être enregistré : clé
+Stripe, secret du webhook et clé `service_role` présents, et pas de clé de test hors d'une base de test
+(`paymentBlocker`). Gestion → Boutique en ligne affiche alors la raison et
+désactive « En ligne » ; si ce mode était déjà choisi, la boutique est montrée comme fermée.
+
 ```sh
 supabase link --project-ref wmerreifcpttrhxwmkmn
 supabase db push
@@ -256,7 +277,7 @@ pnpm update-types
 | `/manage/insights` | Marges, rotation du stock, rentabilité des dégustations |
 | `/manage/customers/[id]` | Fiche client : historique, goûts, suggestions |
 | `/manage/campaigns` | Invitations et rappels par email (Resend, ou copier / messagerie) |
-| `/manage/shop` | Boutique en ligne : interrupteur d'ouverture, lien d'aperçu, paiement (en ligne ou à la réception), retrait et livraison, dernières commandes |
+| `/manage/shop` | Boutique en ligne : interrupteur d'ouverture, lien d'aperçu, paiement (en ligne ou à la réception), retrait et livraison, commandes à traiter et dernières commandes |
 | `/manage/assistant` | Assistant IA : installer le serveur MCP dans Claude ou ChatGPT, outils disponibles |
 | `/manage/oauth/consent` | Autorisation d'un assistant (Claude, ChatGPT) à agir au nom de l'admin connecté : voir « Serveur MCP » |
 
