@@ -1,7 +1,7 @@
 <script lang="ts">
   import { preventDefault } from "#lib/ui/events.ts";
   import { onMount, untrack } from "svelte";
-  import { page } from "$app/state";
+  import { page, type ReadonlyURLSearchParams } from "$app/state";
   import { CONTACT_EMAIL, CONTACT_REASONS, contactReason } from "#lib/contact.ts";
   import TurnstileWidget, { TURNSTILE_ON } from "#lib/components/site/TurnstileWidget.svelte";
 
@@ -25,7 +25,7 @@
   /* La raison (et le sujet) viennent de l'URL : /contact?raison=prive&sujet=… */
   let lastQuery = "";
 
-  function syncFromUrl(params: Pick<URLSearchParams, "get" | "toString">) {
+  function syncFromUrl(params: ReadonlyURLSearchParams) {
     const query = params.toString();
     if (query === lastQuery) return;
     lastQuery = query;

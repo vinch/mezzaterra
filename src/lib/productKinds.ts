@@ -9,6 +9,7 @@
  * (`productStyles.ts`) s'il en a une propre, puis créer ses types (`product_type`).
  */
 
+import type { ReadonlyURL } from "$app/state";
 import type { ProductStyleKey } from "./productStyles";
 
 export type ProductKind = "wine" | "olive_oil";
@@ -245,7 +246,7 @@ export function kindTabItems(
 }
 
 /** Onglet de type ouvert d'une liste de la gestion, gardé dans l'URL par sa clé (`?type=olive_oil`) : retour depuis une fiche, rechargement. */
-export function kindFromUrl(url: { searchParams: Pick<URLSearchParams, "get"> }): ProductKind {
+export function kindFromUrl(url: ReadonlyURL): ProductKind {
   const type = url.searchParams.get("type");
   return PRODUCT_KIND_LIST.find((k) => k.key === type)?.key ?? DEFAULT_KIND;
 }

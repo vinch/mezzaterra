@@ -2,8 +2,9 @@ import { defineEnvVars } from "@sveltejs/kit/env";
 
 /**
  * Variables d'environnement lues par l'application (rôle de chacune : env.example). Une variable absente
- * d'ici ne peut pas être importée de `$app/env/…`. Aucune n'est exigée au démarrage : sans elle, la
- * fonction concernée (paiement, emails, anti-robot…) est simplement désactivée.
+ * d'ici ne peut pas être importée de `$app/env/…`. Aucune n'est exigée au démarrage : sans celles de
+ * Supabase, `src/lib/supabase.ts` le signale ; sans une autre, la fonction concernée (paiement, emails,
+ * anti-robot…) est simplement désactivée.
  */
 const optional = (value: string | undefined) => value;
 
