@@ -16,6 +16,16 @@ export function quantitiesByLot(items: QuantityLine[]): Map<string, number> {
   return m;
 }
 
+/** Lots d'une vente dont le stock ne suffit pas, avec les bouteilles qui manquent (un stock négatif compte pour 0). */
+export function stockShortages(items: QuantityLine[], stock: Map<string, number>) {
+  return [...quantitiesByLot(items)]
+    .map(([lotId, quantity]) => {
+      const inStock = stock.get(lotId) ?? 0;
+      return { lotId, quantity, inStock, missing: quantity - Math.max(0, inStock) };
+    })
+    .filter((s) => s.missing > 0);
+}
+
 /** Total des bouteilles (lignes sans lot ignorées, comme dans quantitiesByLot). */
 export function totalQuantity(items: QuantityLine[]): number {
   return items.reduce((n, i) => n + (i.lot_id ? i.quantity || 0 : 0), 0);

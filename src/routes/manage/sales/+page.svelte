@@ -58,9 +58,12 @@
     lineDiscountError,
     lineDiscountLabel,
     paymentMethodLabel,
+    quantitiesByLot,
     saleItemDescription,
     saleTotal,
+    saleYearWarning,
     salesLabel,
+    stockShortages,
   } from "#lib/sales.ts";
   import { fetchCustomers, fetchLineItems, fetchPickerLots, fetchStockMap } from "#lib/manageData.ts";
   import { errorMessage, latestOnly } from "#lib/async.ts";
@@ -512,6 +515,25 @@
     }
   }
 
+  /** Alerte si le stock ne couvre pas la vente : elle passe quand même (le stock devient négatif). */
+  async function stockWarning(saleId: string): Promise<string | null> {
+    try {
+      const items = await loadSaleItems(saleId);
+      const lotIds = [...quantitiesByLot(items).keys()];
+      if (!lotIds.length) return null;
+      const short = stockShortages(items, await fetchStockMap(lotIds));
+      if (!short.length) return null;
+      const missing = short.map(
+        (s) =>
+          `il manque ${bottlesLabel(s.missing)} de ${saleItemDescription(items.find((i) => i.lot_id === s.lotId))} (${s.inStock} en stock, ${s.quantity} dans la vente)`,
+      );
+      return `Attention : ${missing.join(" ; ")}. Si vous continuez, le stock deviendra négatif.`;
+    } catch (e) {
+      console.error(e);
+      return "Attention : stock illisible pour l’instant, impossible de vérifier qu’il suffit.";
+    }
+  }
+
   /**
    * Changement de statut. Les règles (transitions permises, mode de paiement obligatoire), le
    * déstockage et le numéro de facture sont appliqués par la fonction SQL set_sale_status, en une
@@ -526,23 +548,37 @@
     /* En attente, la vente n'a pas encore sorti son stock : le changement le débite. */
     const stockHint = currentStatus === "pending" ? "Le stock sera débité (hors lignes dégustation)." : "";
 
+    /* Vente relue en base : mode de paiement et date ont pu changer ailleurs depuis le chargement de la page. */
+    const [shortage, saleRes] = await Promise.all([
+      currentStatus === "pending" ? stockWarning(sale.id) : null,
+      newStatus === "paid" || newStatus === "closed"
+        ? supabase.from("sale").select("date, invoice_number, payment_method").eq("id", sale.id).single()
+        : null,
+    ]);
+    const warnings: string[] = shortage ? [shortage] : [];
+
     /* Mode de paiement manquant : demandé ici, la facture en a besoin (une vente livrée n'est plus modifiable). */
     let paymentMethod: string | null = null;
-    if (newStatus === "paid" || newStatus === "closed") {
-      /* Relu en base : le mode de paiement a pu être saisi ailleurs depuis le chargement de la page. */
-      const { data: fresh, error: freshError } = await supabase.from("sale").select("payment_method").eq("id", sale.id).single();
+    /** Date de la vente, rappelée avant de facturer : le numéro de facture suit son année. */
+    let dateHint = "";
+    if (saleRes) {
+      const { data: fresh, error: freshError } = saleRes;
       if (freshError) {
         error = freshError.message;
         return false;
       }
+      dateHint = `Vente du ${formatDate(fresh.date)}.`;
+      const yearWarning = saleYearWarning(fresh, todayIso());
+      if (yearWarning) warnings.unshift(yearWarning);
       if (!String(fresh?.payment_method ?? "").trim()) {
         paymentMethod = await askPaymentMethod(
           newStatus === "paid"
             ? {
                 action: "Marquer comme payée",
-                note: `Un numéro de facture sera attribué si besoin.${stockHint ? " Le stock sera débité (hors lignes dégustation)." : ""}`,
+                note: [dateHint, "Un numéro de facture sera attribué si besoin.", stockHint].filter(Boolean).join(" "),
+                warnings,
               }
-            : { action: "Clôturer et facturer", note: "La vente ne pourra plus être modifiée ni changer de statut." },
+            : { action: "Clôturer et facturer", note: `${dateHint} Elle ne pourra plus être modifiée ni changer de statut.`, warnings },
         );
         if (!paymentMethod) return false;
       }
@@ -550,7 +586,7 @@
 
     const question: StatusAsk | null =
       newStatus === "closed"
-        ? { title: "Clôturer cette vente ?", message: "Elle ne pourra plus être modifiée ni changer de statut.", confirmLabel: "Oui, clôturer" }
+        ? { title: "Clôturer cette vente ?", message: `${dateHint} Elle ne pourra plus être modifiée ni changer de statut.`, confirmLabel: "Oui, clôturer" }
         : newStatus === "delivered"
           ? {
               title: "Marquer cette vente comme livrée ?",
@@ -561,12 +597,12 @@
           : newStatus === "paid"
             ? {
                 title: "Marquer cette vente comme payée ?",
-                message: [stockHint, "Un numéro de facture sera attribué si besoin."].filter(Boolean).join(" "),
+                message: [dateHint, stockHint, "Un numéro de facture sera attribué si besoin."].filter(Boolean).join(" "),
                 confirmLabel: "Oui, marquer comme payée",
               }
             : null;
     /* La fenêtre du mode de paiement vaut confirmation. */
-    if (question && !paymentMethod && !(await askStatus(question))) {
+    if (question && !paymentMethod && !(await askStatus({ ...question, warnings }))) {
       return false;
     }
 
@@ -592,7 +628,7 @@
   }
 
   /* Confirmation d'un changement de statut : résolue à true si on confirme, false si on annule. */
-  type StatusAsk = { title: string; message: string; confirmLabel: string };
+  type StatusAsk = { title: string; message: string; confirmLabel: string; warnings?: string[] };
   let statusPrompt = $state<(StatusAsk & { resolve: (ok: boolean) => void }) | null>(null);
   let statusConfirmOpen = $state(false);
   function askStatus(ask: StatusAsk): Promise<boolean> {
@@ -607,7 +643,7 @@
   }
 
   /* Fenêtre « Mode de paiement » : résolue par le choix, ou null si on annule. Elle vaut confirmation. */
-  type PaymentAsk = { action: string; note: string };
+  type PaymentAsk = { action: string; note: string; warnings: string[] };
   let paymentPrompt = $state<(PaymentAsk & { resolve: (method: string | null) => void }) | null>(null);
   let paymentChoice = $state("");
   function askPaymentMethod(ask: PaymentAsk): Promise<string | null> {
@@ -948,7 +984,18 @@
   tone="primary"
   onconfirm={() => answerStatus(true)}
   oncancel={() => answerStatus(false)}
-/>
+>
+  {@render askWarnings(statusPrompt?.warnings)}
+</ConfirmDialog>
+
+<!-- En <span> : ConfirmDialog les place dans son paragraphe. -->
+{#snippet askWarnings(warnings: string[] | undefined)}
+  {#if warnings?.length}
+    <span class="ask-warnings" role="alert">
+      {#each warnings as warning}<span class="warning-message">{warning}</span>{/each}
+    </span>
+  {/if}
+{/snippet}
 
 {#snippet paymentOptions(empty: string)}
   <option value="">{empty}</option>
@@ -965,6 +1012,7 @@
       </Select>
     {/snippet}
   </Field>
+  {@render askWarnings(paymentPrompt?.warnings)}
   {#snippet footer()}
     <Button variant="ghost" onclick={() => answerPayment(null)}>Annuler</Button>
     <Button variant="primary" disabled={!paymentChoice} onclick={() => answerPayment(paymentChoice)}>{paymentPrompt?.action}</Button>
@@ -1290,6 +1338,11 @@
   .payment-flag {
     color: var(--warn);
     font-weight: 600;
+  }
+
+  .ask-warnings {
+    display: grid;
+    margin-top: 16px;
   }
 
   .toolbar {
