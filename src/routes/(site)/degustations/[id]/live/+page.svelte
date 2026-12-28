@@ -540,7 +540,10 @@
             {#if i <= unlocked}
               <button
                 type="button"
-                class={["lot-dot", { active: i === index, served: hostPosition != null && i === hostPosition, rated: !!ratings[w.id]?.rating }]}
+                class={[
+                  "lot-dot",
+                  { active: i === index, served: hostPosition != null && i === hostPosition, rated: !!ratings[w.id]?.rating },
+                ]}
                 style="--c: {s.color}"
                 onclick={() => goTo(i)}
                 aria-label="{kindInfo(w.product).label} {i + 1} : {productTitle(w.product)}"

@@ -64,8 +64,8 @@ régime, sans être affiché.
 
 ## Écriture Svelte
 
-Trois écritures sont déconseillées par Svelte et font échouer `pnpm check`, qui n’admet aucun
-avertissement :
+Trois écritures sont déconseillées par Svelte : chacune ajoute un avertissement à `pnpm check`, qui
+doit en avoir zéro.
 
 - `{@const x = y}` → `{const x = $derived(y)}`. Sans `$derived`, la valeur ne se met plus à jour ;
 - `class:actif={x}` → `class={["base", { actif: x }]}` ;
