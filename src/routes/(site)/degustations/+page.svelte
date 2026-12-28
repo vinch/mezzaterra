@@ -51,15 +51,15 @@
       {:else}
         <div class="upcoming">
           {#each upcoming as t, i (t.id)}
-            {@const d = formatDayMonth(t.date)}
-            {@const delta = daysUntil(t.date)}
+            {const d = $derived(formatDayMonth(t.date))}
+            {const delta = $derived(daysUntil(t.date))}
             <a href="/degustations/{t.id}" class="upcoming-card mz-rise" style="animation-delay: {i * 80}ms">
               <div class="date-tile" aria-hidden="true">
                 <span class="day">{d.day}</span>
                 <span class="month">{d.month}</span>
               </div>
               <div class="upcoming-body">
-                <span class="mz-eyebrow" class:today={delta <= 0}>
+                <span class={["mz-eyebrow", { today: delta <= 0 }]}>
                   {delta < 0 ? "En direct" : daysAwayLabel(delta)}
                 </span>
                 <h3 class="mz-display mz-h3">{tastingTitle(t)}</h3>
@@ -82,7 +82,7 @@
         <h2 class="section-title">Passées</h2>
         <ol class="past">
           {#each past as t (t.id)}
-            {@const d = formatDayMonth(t.date)}
+            {const d = $derived(formatDayMonth(t.date))}
             <li>
               <a href="/degustations/{t.id}" class="past-row">
                 <span class="past-date">{d.day} {d.month} {d.year}</span>

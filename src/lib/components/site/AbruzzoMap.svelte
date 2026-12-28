@@ -93,7 +93,7 @@
 <!-- Au toucher, un appui hors des épingles, sur la carte ou ailleurs, referme l'infobulle. -->
 <svelte:document onpointerdown={press} />
 
-<figure class="map" class:drawn>
+<figure class={["map", { drawn }]}>
   <!-- Pas de role="img" : il masquerait les liens des épingles aux lecteurs d'écran.
        aria-label plutôt qu'un <title>, que le navigateur afficherait en infobulle au survol. -->
   <svg viewBox="0 0 {W} {H}" role="group" aria-label="Carte des Abruzzes" aria-describedby="map-desc">
@@ -129,7 +129,7 @@
       {/each}
 
       {#each NEIGHBORS as n}
-        {@const [x, y] = p(n.lon, n.lat)}
+        {const [x, y] = $derived(p(n.lon, n.lat))}
         <text class="neighbor-label" {x} {y} text-anchor="middle">{n.name}</text>
       {/each}
 
@@ -145,7 +145,7 @@
       <text class="region-label" x={p(13.62, 41.96)[0]} y={p(13.62, 41.96)[1]} text-anchor="middle">ABRUZZO</text>
 
       {#each PEAKS as m}
-        {@const [x, y] = p(m.lon, m.lat)}
+        {const [x, y] = $derived(p(m.lon, m.lat))}
         <g class="peak" transform="translate({x},{y})">
           <path d="M-11 6 L-3 -7 L1 -1 L5 -9 L13 6 Z" />
           <path class="snow" d="M-5 -3.5 L-3 -7 L-1 -4 M3 -5.5 L5 -9 L7 -6" />
@@ -154,7 +154,7 @@
       {/each}
 
       {#each CITIES as c}
-        {@const [x, y] = p(c.lon, c.lat)}
+        {const [x, y] = $derived(p(c.lon, c.lat))}
         <g class="city">
           <circle cx={x} cy={y} r="2.6" />
           <text x={x + c.dx} y={y + c.dy} text-anchor={c.anchor}>{c.name}</text>
@@ -188,10 +188,7 @@
     {#each pins as w, i (w.id)}
       <a
         href="/domaines/{w.id}"
-        class="pin"
-        class:current={current === w.id}
-        class:dim={current != null && current !== w.id}
-        class:active={tip?.id === w.id}
+        class={["pin", { current: current === w.id, dim: current != null && current !== w.id, active: tip?.id === w.id }]}
         style="--delay: {1400 + i * 180}ms"
         aria-label="{w.name} — voir le domaine"
         aria-current={current === w.id ? "page" : undefined}
@@ -212,7 +209,7 @@
   {#if tip}
     <!-- Ancrée en proportion de sa position : à gauche près du bord gauche, à droite près du bord
          droit ; sous l'épingle près du haut. Elle ne déborde jamais de la carte. -->
-    <div class="tooltip" class:below={tip.y < H * 0.2} style="--x: {(tip.x / W) * 100}%; --y: {(tip.y / H) * 100}%" aria-hidden="true">
+    <div class={["tooltip", { below: tip.y < H * 0.2 }]} style="--x: {(tip.x / W) * 100}%; --y: {(tip.y / H) * 100}%" aria-hidden="true">
       {tip.name}
     </div>
   {/if}

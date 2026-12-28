@@ -509,7 +509,7 @@
       </thead>
       <tbody>
         {#each sortedTastings as tasting (tasting.id)}
-          {@const count = participantPlaces(tasting)}
+          {const count = $derived(participantPlaces(tasting))}
           <tr>
             <td>{formatDate(tasting.date)}</td>
             <td>
@@ -527,8 +527,8 @@
             </td>
             <td class="num">
               {#if tasting.sale?.length}
-                {@const salesText = salesLabel(tasting.sale.length)}
-                {@const total = formatEUR(sumSaleTotals(tasting.sale))}
+                {const salesText = $derived(salesLabel(tasting.sale.length))}
+                {const total = $derived(formatEUR(sumSaleTotals(tasting.sale)))}
                 <Button size="sm" variant="ghost" href="/manage/sales?degustation={tasting.id}" title="Voir les ventes ({salesText})" ariaLabel="Voir les ventes : {total}, {salesText}">{total}</Button>
               {:else}
                 —
@@ -613,7 +613,7 @@
       {:else}
         <ol class="entries">
           {#each modalLots as entry, i (entry.lot_id)}
-            {@const label = lotLabel(entry.lot)}
+            {const label = $derived(lotLabel(entry.lot))}
             <li class="entry">
               <span class="entry-num" aria-hidden="true">{i + 1}</span>
               <span class="entry-label">{label}</span>
@@ -646,7 +646,7 @@
       {:else}
         <ul class="entries">
           {#each modalCustomers as entry, i (entry.customer_id)}
-            {@const label = customerDisplayLabel(entry.customer)}
+            {const label = $derived(customerDisplayLabel(entry.customer))}
             <li class="entry">
               <span class="entry-label">
                 {label}

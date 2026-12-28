@@ -18,7 +18,7 @@
   }: Props = $props();
 </script>
 
-<svelte:element this={href ? "a" : "div"} {href} class="kpi" class:link={!!href}>
+<svelte:element this={href ? "a" : "div"} {href} class={["kpi", { link: !!href }]}>
   <div class="kpi-top">
     <span class="kpi-label">{label}</span>
     {#if Icon}

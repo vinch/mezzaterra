@@ -62,11 +62,15 @@ régime, sans être affiché.
   (`/manage/customers?edit=…`, `/manage/products?type=olive_oil`).
 - **Site public** : en français, pour les visiteurs (`/vins`, `/domaines`…).
 
-## Versions des outils
+## Écriture Svelte
 
-`svelte` est gardé en `~5.61` : la 5.62 déconseille `{@const}` et `class:`, utilisés dans une
-quarantaine de fichiers, et `pnpm check` n’admet aucun avertissement. À lever dans une pull request
-à part qui remplace ces deux écritures.
+Trois écritures sont déconseillées par Svelte et font échouer `pnpm check`, qui n’admet aucun
+avertissement :
+
+- `{@const x = y}` → `{const x = $derived(y)}`. Sans `$derived`, la valeur ne se met plus à jour ;
+- `class:actif={x}` → `class={["base", { actif: x }]}` ;
+- `use:action` → `{@attach action}` : la fonction renvoie son nettoyage au lieu de `{ destroy }`, et
+  repart de zéro quand un état qu’elle lit change (exemples : `src/lib/ui/portal.ts`).
 
 ## Avant de pousser du code
 

@@ -111,12 +111,11 @@
     <div class="chips" role="group" aria-label="Filtrer par couleur">
       <!-- Une seule couleur (les huiles) : rien à filtrer. -->
       {#if styles.length > 1}
-        <button type="button" class="filter-chip" class:on={!styleFilter} onclick={() => (styleFilter = "")}>Tous</button>
+        <button type="button" class={["filter-chip", { on: !styleFilter }]} onclick={() => (styleFilter = "")}>Tous</button>
         {#each styles as s}
           <button
             type="button"
-            class="filter-chip"
-            class:on={styleFilter === s.key}
+            class={["filter-chip", { on: styleFilter === s.key }]}
             onclick={() => (styleFilter = styleFilter === s.key ? "" : s.key)}
             aria-pressed={styleFilter === s.key}
           >
@@ -125,7 +124,7 @@
         {/each}
       {/if}
       {#if availability}
-        <label class="filter-chip toggle" class:on={inStockOnly}>
+        <label class={["filter-chip toggle", { on: inStockOnly }]}>
           <input type="checkbox" bind:checked={inStockOnly} />
           Disponibles
         </label>

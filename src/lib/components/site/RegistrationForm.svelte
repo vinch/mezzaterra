@@ -65,7 +65,7 @@
 
 <div class="registration">
   {#if seats?.seats_left != null}
-    <p class="seats" class:full>
+    <p class={["seats", { full }]}>
       {#if full}
         Complet — inscrivez-vous sur la liste d’attente
       {:else}

@@ -125,14 +125,13 @@
 </div>
 
 {#if open && inputEl}
-  <ul id={listId} class="ui-listbox" role="listbox" use:dropdown={inputEl}>
+  <ul id={listId} class="ui-listbox" role="listbox" {@attach dropdown(inputEl)}>
     {#each results as address, i (address.label)}
       <li
         id="{id}-opt-{i}"
         role="option"
         aria-selected={i === active}
-        class="ui-listbox-opt"
-        class:active={i === active}
+        class={["ui-listbox-opt", { active: i === active }]}
         onmousedown={preventDefault(() => choose(address))}
         onmouseenter={() => (active = i)}
       >

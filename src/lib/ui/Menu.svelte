@@ -130,7 +130,7 @@
 {#if open}
   <div
     bind:this={menuEl}
-    use:portal
+    {@attach portal}
     {id}
     class="menu"
     role="menu"
@@ -145,8 +145,7 @@
         <a
           role="menuitem"
           tabindex="-1"
-          class="item"
-          class:danger={item.danger}
+          class={["item", { danger: item.danger }]}
           href={item.href}
           onclick={() => close()}
         >
@@ -158,8 +157,7 @@
           type="button"
           role="menuitem"
           tabindex="-1"
-          class="item"
-          class:danger={item.danger}
+          class={["item", { danger: item.danger }]}
           aria-disabled={item.disabled ? "true" : undefined}
           onclick={() => choose(item)}
         >

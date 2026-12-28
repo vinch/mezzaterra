@@ -18,7 +18,7 @@
   }: Props = $props();
 </script>
 
-<div class="empty" class:compact>
+<div class={["empty", { compact }]}>
   {#if Icon}
     <span class="empty-icon" aria-hidden="true"><Icon size={20} strokeWidth={1.75} /></span>
   {/if}

@@ -291,7 +291,7 @@
     {:else}
       <ul class="list">
         {#each participants as c (c.id)}
-          {@const contact = [c.email, c.phone_number].filter(Boolean).join(" · ")}
+          {const contact = $derived([c.email, c.phone_number].filter(Boolean).join(" · "))}
           <li>
             <span class="list-main">
               <strong>{customerDisplayLabel(c)}</strong>
@@ -324,8 +324,8 @@
 
 <!-- Une demande « J’en veux », ou une pré-commande (preorder) pas encore confirmée par l’invité. -->
 {#snippet orderRow(o: WishRequest, preorder: boolean)}
-  {@const items = wishItems(o.items)}
-  <tr class:muted-row={preorder || o.status !== "new"}>
+  {const items = $derived(wishItems(o.items))}
+  <tr class={{ "muted-row": preorder || o.status !== "new" }}>
     <td>
       <strong>{o.first_name || "Invité"} {o.last_name || ""}</strong>
       <span class="t-caption block">{[o.email, o.phone].filter(Boolean).join(" · ")}</span>
@@ -350,7 +350,7 @@
   </tr>
 {/snippet}
 
-<div class="pilot" class:has-lots={lots.length > 0}>
+<div class={["pilot", { "has-lots": lots.length > 0 }]}>
   <ManagePageShell
     title={tasting ? tastingTitle(tasting) : "Piloter la dégustation"}
     subtitle={headerSubtitle}
@@ -358,7 +358,7 @@
   >
     {#snippet badge()}
         {#if tasting && isLiveDay}
-          <span class="live-badge" class:off={!connected}>
+          <span class={["live-badge", { off: !connected }]}>
             <span class="dot" aria-hidden="true"></span>{connected ? "En direct" : "Connexion…"}
           </span>
         {/if}
@@ -423,9 +423,9 @@
                               {/snippet}
             <ol class="steps">
               {#each lots as w, i (w.id)}
-                {@const st = stats.get(w.id)}
+                {const st = $derived(stats.get(w.id))}
                 <li>
-                  <button type="button" class="step" class:current={i === position} aria-current={i === position ? (finished ? "true" : "step") : undefined} onclick={() => setPosition(i)}>
+                  <button type="button" class={["step", { current: i === position }]} aria-current={i === position ? (finished ? "true" : "step") : undefined} onclick={() => setPosition(i)}>
                     <span class="step-num">{i + 1}</span>
                     <StyleDot type={w.product?.product_type} />
                     <span class="step-main">
@@ -566,7 +566,7 @@
     </div>
     <div class="proj-dots">
       {#each lots as w, i}
-        <span class:active={i === position} style="--c: {productStyle(w.product?.product_type).color}"></span>
+        <span class={{ active: i === position }} style="--c: {productStyle(w.product?.product_type).color}"></span>
       {/each}
     </div>
   </div>

@@ -418,7 +418,7 @@
         <GlassProgress value={index + 1} {total} color={style.color} size="2.6rem" />
         <div class="progress-text">
           <span class="progress-count">{kind.label} {index + 1}<span class="muted"> / {total}</span></span>
-          <span class="live-state" class:on={connected}>
+          <span class={["live-state", { on: connected }]}>
             <span class="dot" aria-hidden="true"></span>
             {finished ? "Soirée terminée" : connected ? (follow ? "En direct" : "Navigation libre") : "Hors ligne"}
           </span>
@@ -497,7 +497,7 @@
           {#if notes.length || pairings.length}
             <div class="panel">
               <button type="button" class="panel-toggle" onclick={() => (showNotes = !showNotes)} aria-expanded={showNotes}>
-                Notes du sommelier & accords <span class="chev" class:open={showNotes}>⌄</span>
+                Notes du sommelier & accords <span class={["chev", { open: showNotes }]}>⌄</span>
               </button>
               {#if showNotes}
                 <div class="notes" transition:fade={{ duration: 150 }}>
@@ -536,14 +536,14 @@
       <div class="dot-col">
         <div class="dot-row">
           {#each lots as w, i}
-            {@const s = productStyle(w.product?.product_type)}
+            {const s = $derived(productStyle(w.product?.product_type))}
             {#if i <= unlocked}
               <button
                 type="button"
-                class="lot-dot"
-                class:active={i === index}
-                class:served={hostPosition != null && i === hostPosition}
-                class:rated={!!ratings[w.id]?.rating}
+                class={[
+                  "lot-dot",
+                  { active: i === index, served: hostPosition != null && i === hostPosition, rated: !!ratings[w.id]?.rating },
+                ]}
                 style="--c: {s.color}"
                 onclick={() => goTo(i)}
                 aria-label="{kindInfo(w.product).label} {i + 1} : {productTitle(w.product)}"
@@ -589,7 +589,7 @@
 </CaveSheet>
 
 {#snippet recapRow(lot: any, i: number)}
-  {@const r = ratings[lot.id]}
+  {const r = $derived(ratings[lot.id])}
   <li>
     {#if i <= unlocked}
       <div class="recap-row">
@@ -687,7 +687,7 @@
 
 <CaveSheet open={showPhoto} title="Votre photo" onclose={() => (showPhoto = false)}>
   {#if viewedLot && photos[viewedLot.id]}
-    {@const photo = photos[viewedLot.id]}
+    {const photo = $derived(photos[viewedLot.id])}
     <img class="photo-full" src={photo.url} alt="Votre photo : {lotName(viewedLot)}" />
     {#if photo.saved}
       <p class="sheet-lead">Elle reste dans ce navigateur, sur ce téléphone : enregistrez-la pour la garder.</p>

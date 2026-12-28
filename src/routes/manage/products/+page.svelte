@@ -597,10 +597,10 @@
           </thead>
           <tbody>
             {#each shownProducts as product (product.id)}
-              {@const { total, badge } = stockById.get(product.id) ?? { total: 0, badge: null }}
-              {@const robe = wineRobe(product.product_type).key}
-              {@const retired = isRetired(product)}
-              <tr class="is-clickable" class:retired onclick={(e) => openRow(product, e)}>
+              {const { total, badge } = $derived(stockById.get(product.id) ?? { total: 0, badge: null })}
+              {const robe = $derived(wineRobe(product.product_type).key)}
+              {const retired = $derived(isRetired(product))}
+              <tr class={["is-clickable", { retired }]} onclick={(e) => openRow(product, e)}>
                 <td>
                   <span class="product-cell">
                     <StyleDot {robe} />
@@ -614,14 +614,14 @@
                 <td>
                   <span class="lots">
                     {#each product.lots as v (v.id)}
-                      {@const q = stock?.get(v.id) ?? 0}
-                      {@const lot = withVolume(String(v.year ?? v.production_year), v, kindOf(product))}
+                      {const q = $derived(stock?.get(v.id) ?? 0)}
+                      {const lot = $derived(withVolume(String(v.year ?? v.production_year), v, kindOf(product)))}
                       {#if isDiscontinued(v)}
                         <span class="lot-chip gone" title="Plus jamais disponible">{lot}</span>
                       {:else if !stock}
                         <span class="lot-chip">{lot}</span>
                       {:else}
-                        <span class="lot-chip" class:out={q <= 0}>
+                        <span class={["lot-chip", { out: q <= 0 }]}>
                           {lot} · {q <= 0 ? "rupture" : q}
                         </span>
                       {/if}
@@ -647,8 +647,8 @@
 
       <ul class="cards mobile-only">
         {#each shownProducts as product (product.id)}
-          {@const { total, badge } = stockById.get(product.id) ?? { total: 0, badge: null }}
-          <li class="product-card" class:retired={isRetired(product)}>
+          {const { total, badge } = $derived(stockById.get(product.id) ?? { total: 0, badge: null })}
+          <li class={["product-card", { retired: isRetired(product) }]}>
             <a class="product-card-main" href="/manage/products/{product.id}">
               <span class="wc-top">
                 <span class="product-cell"><StyleDot type={product.product_type} /><strong>{productTitle(product)}</strong></span>

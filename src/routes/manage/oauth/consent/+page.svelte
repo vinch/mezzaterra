@@ -77,7 +77,7 @@
   {:else if !details}
     <Spinner />
   {:else}
-    {@const host = redirectHost(details.redirect_uri)}
+    {const host = $derived(redirectHost(details.redirect_uri))}
     <Card title={details.client.name}>
       <p>
         <strong>{details.client.name}</strong> demande à accéder à la gestion de Mezzaterra avec le compte

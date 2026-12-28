@@ -23,7 +23,7 @@
 </script>
 
 {#if description || notes.length || pairings.length}
-  <section class="about {className}" class:compact>
+  <section class={["about", className, { compact }]}>
     {#if description}
       <div class="block">
         <svelte:element this={heading} class="mz-eyebrow mz-eyebrow--heading">{kind.aboutTitle}</svelte:element>

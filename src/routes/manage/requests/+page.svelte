@@ -156,9 +156,9 @@
     {:else}
       <div class="cards">
         {#each shown as item (item.kind + item.r.id)}
-          {@const r = item.r}
+          {const r = $derived(item.r)}
           <Card>
-            <article class="request" class:faded={r.status !== "new"}>
+            <article class={["request", { faded: r.status !== "new" }]}>
               <header>
                 <div class="who">
                   <strong>{r.first_name} {r.last_name || ""}</strong>
@@ -172,7 +172,7 @@
                 </div>
               </header>
               {#if item.kind === "message"}
-                {@const m = item.r}
+                {const m = $derived(item.r)}
                 {#if m.subject}<p class="t-caption">À propos de : <strong>{m.subject}</strong></p>{/if}
                 <p class="message">{m.message}</p>
                 <footer>
@@ -182,7 +182,7 @@
                   </Button>
                 </footer>
               {:else}
-                {@const w = item.r}
+                {const w = $derived(item.r)}
                 <ul class="lines">
                   {#each wishItems(w.items) as it}
                     <li>

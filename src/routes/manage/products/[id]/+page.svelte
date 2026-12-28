@@ -407,7 +407,7 @@
       </thead>
       <tbody>
         {#each lots as lot (lot.id)}
-          <tr class:gone={isDiscontinued(lot)}>
+          <tr class={{ gone: isDiscontinued(lot) }}>
             <td>
               <span class="lot-cell">
                 {#if lot.image_url}<img src={lot.image_url} alt="" class="thumb" />{/if}
@@ -444,7 +444,7 @@
           {#if source}
             <div class="reuse-items">
               <!-- Aperçu de la bouteille à côté des cases (silhouette du site sans image) : lignes de même hauteur. -->
-              <div class="reuse-preview" class:off={!imageReused} aria-hidden="true">
+              <div class={["reuse-preview", { off: !imageReused }]} aria-hidden="true">
                 <ProductBottle src={source.image_url} style={productStyle(product.product_type)} height="80px" />
               </div>
               <div class="reuse-checks">

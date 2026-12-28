@@ -194,7 +194,7 @@
       </thead>
       <tbody>
         {#each stockMoves as move (move.id)}
-          {@const type = getReasonType(move.reason)}
+          {const type = $derived(getReasonType(move.reason))}
           <tr>
             <td>{formatDate(move.date)}</td>
             <td>{stockReasonLabel(move.reason)}</td>

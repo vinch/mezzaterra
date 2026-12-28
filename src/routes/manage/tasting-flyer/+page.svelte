@@ -172,7 +172,7 @@
         bind:this={canvasEl}
         width={FLYER_WIDTH}
         height={FLYER_HEIGHT}
-        class:hidden={loading}
+        class={{ hidden: loading }}
         aria-label="Aperçu du visuel de la dégustation"
       ></canvas>
     </div>

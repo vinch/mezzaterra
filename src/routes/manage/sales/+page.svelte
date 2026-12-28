@@ -1028,10 +1028,10 @@
               </thead>
               <tbody>
                 {#each saleItems as item, index}
-                  {@const v = lotById.get(item.lot_id) ?? item.lot}
+                  {const v = $derived(lotById.get(item.lot_id) ?? item.lot)}
                   <!-- Stock du lot ; null pour une ligne dégustation ou un stock illisible. -->
-                  {@const stock = item.lot_id ? (v?.stock ?? null) : null}
-                  {@const qty = parseInt(String(item.quantity), 10) || 1}
+                  {const stock = $derived(item.lot_id ? (v?.stock ?? null) : null)}
+                  {const qty = $derived(parseInt(String(item.quantity), 10) || 1)}
                   <tr>
                     <td>
                       <span class="product-cell">

@@ -346,7 +346,7 @@
           {#if nextTasting}
             <p class="next-name">{nextTasting.name || "Dégustation"}</p>
             <p class="t-muted">{formatDateLong(nextTasting.date)}{nextTasting.location ? ` · ${nextTasting.location}` : ""}</p>
-            {@const delta = daysUntil(nextTasting.date)}
+            {const delta = $derived(daysUntil(nextTasting.date))}
             <p class="countdown">{delta === 0 ? "C’est aujourd’hui !" : daysAwayLabel(delta)}</p>
             <ul class="next-facts">
               <li><strong>{nextTasting.tasting_lot?.length ?? 0}</strong> au programme</li>

@@ -15,9 +15,7 @@
 
 <button
   type="button"
-  class="fav"
-  class:on={active}
-  class:small={size === "sm"}
+  class={["fav", { on: active, small: size === "sm" }]}
   aria-pressed={active}
   aria-label="Favori : {label}"
   onclick={() => onchange(!active)}

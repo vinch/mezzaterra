@@ -46,8 +46,7 @@
     {rel}
     {title}
     aria-label={ariaLabel}
-    class="btn btn--{variant} btn--{size}"
-    class:btn--block={block}
+    class={[`btn btn--${variant} btn--${size}`, { "btn--block": block }]}
     {onclick}
   >
     {@render children?.()}
@@ -59,8 +58,7 @@
     {disabled}
     {title}
     aria-label={ariaLabel}
-    class="btn btn--{variant} btn--{size}"
-    class:btn--block={block}
+    class={[`btn btn--${variant} btn--${size}`, { "btn--block": block }]}
     {onclick}
   >
     {@render children?.()}
