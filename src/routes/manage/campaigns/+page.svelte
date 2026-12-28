@@ -132,8 +132,8 @@
     canvas.height = FLYER_HEIGHT;
     drawTastingFlyer(canvas.getContext("2d")!, assets, {
       date: t.date,
-      time: t.start_time ? t.start_time.slice(0, 5) : "18:30",
-      price: Number(t.price ?? 20),
+      time: t.start_time,
+      price: t.price == null ? null : Number(t.price),
     });
     return canvas.toDataURL("image/png").split(",")[1] ?? null;
   }
