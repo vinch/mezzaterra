@@ -41,13 +41,9 @@ export const load: PageLoad = async ({ params, url }) => {
       : Promise.resolve({ data: [] }),
   ]);
 
-  /* Un seul lot par produit du producteur : le plus récent, dans son plus petit contenant. */
-  const byProduct = new Map<string, any>();
-  for (const row of (producerRes.data || []) as any[]) {
-    const prev = byProduct.get(row.product_id);
-    const newer = !prev || (row.year ?? 0) > (prev.year ?? 0);
-    if (newer || ((row.year ?? 0) === (prev.year ?? 0) && row.volume_ml < prev.volume_ml)) byProduct.set(row.product_id, row);
-  }
+  /* Une carte par produit du producteur : son année la plus récente, tous ses contenants ensemble. */
+  const others = groupFormats((producerRes.data || []) as any[]).sort((a, b) => compareLotsByStyle(a.lot, b.lot));
+  const fromProducer = others.filter((g, i) => others.findIndex((o) => o.lot.product_id === g.lot.product_id) === i);
 
   /* Contenants de la même année (celui-ci compris), puis une entrée par autre année (son plus petit contenant). */
   const [current, ...otherYears] = groupFormats([v, ...((siblingsRes.data || []) as any[])]);
@@ -56,6 +52,6 @@ export const load: PageLoad = async ({ params, url }) => {
     lot: v,
     formats: current.formats,
     siblings: otherYears.map((g) => g.lot),
-    fromProducer: [...byProduct.values()].sort(compareLotsByStyle).slice(0, 6),
+    fromProducer: fromProducer.slice(0, 6),
   };
 };

@@ -292,6 +292,11 @@ export function productPairings(
 export const LOT_PUBLIC_COLUMNS =
   "id, product_id, year, production_year, volume_ml, abv, price, image_url, organic, discontinued_at, created_at" as const;
 
+/** Producteur montré aux visiteurs : jamais ses coordonnées (email, téléphone, adresse), réservées à la gestion. */
+const PRODUCER_PUBLIC_COLUMNS = "id, name, city, url, instagram, region ( name, country ( iso_code, name, flag ) ), country ( iso_code, name, flag )" as const;
+/** Page d'un domaine : sa présentation et sa position sur la carte en plus. */
+export const PRODUCER_PAGE_COLUMNS = `${PRODUCER_PUBLIC_COLUMNS}, description, latitude, longitude` as const;
+
 /**
  * Requête Supabase réutilisable : un lot avec tout ce qu'il faut pour l'afficher.
  * `inner` permet de filtrer sur le produit et son producteur (`.eq("product.kind", …)`, `.eq("product.producer.hidden", false)`).
@@ -301,11 +306,7 @@ const lotPublicSelect = (inner: boolean) => `
   product${inner ? "!inner" : ""} (
     *,
     product_type ( name, category, kind ),
-    producer${inner ? "!inner" : ""} (
-      *,
-      region ( name, country ( iso_code, name, flag ) ),
-      country ( iso_code, name, flag )
-    ),
+    producer${inner ? "!inner" : ""} ( ${PRODUCER_PUBLIC_COLUMNS} ),
     appellation ( name, label ( name ) ),
     product_pairing ( pairing_id, pairing ( id, description ) )
   ),

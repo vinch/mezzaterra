@@ -1,7 +1,7 @@
 import { error } from "@sveltejs/kit";
 import { isUuid } from "#lib/publicData.ts";
 import { supabase } from "#lib/supabase.ts";
-import { LOT_PUBLIC_SELECT_BY_PRODUCT } from "#lib/products.ts";
+import { LOT_PUBLIC_SELECT_BY_PRODUCT, PRODUCER_PAGE_COLUMNS } from "#lib/products.ts";
 import type { PageLoad } from "./$types";
 
 type OtherProducer = { id: string; name: string; city: string | null; latitude: number | null; longitude: number | null };
@@ -12,7 +12,7 @@ export const load: PageLoad = async ({ params }) => {
   const [producerRes, lotsRes, othersRes] = await Promise.all([
     supabase
       .from("producer")
-      .select("*, region ( name, country ( iso_code, name, flag ) ), country ( iso_code, name, flag )")
+      .select(PRODUCER_PAGE_COLUMNS)
       .eq("id", params.id)
       .maybeSingle(),
     supabase
