@@ -10,7 +10,7 @@
   import CaveSheet from "#lib/components/site/CaveSheet.svelte";
   import QtyStepper from "#lib/components/site/QtyStepper.svelte";
   import FavoriteToggle from "#lib/components/site/FavoriteToggle.svelte";
-  import { tastingTitle } from "#lib/publicData.ts";
+  import { fetchTastingLots, tastingTitle } from "#lib/publicData.ts";
   import { daysUntil, formatDateLong, productsRevealed } from "#lib/dates.ts";
   import {
     varietiesText,
@@ -27,6 +27,7 @@
   import { isValidEmail } from "#lib/contact.ts";
   import {
     clampPosition,
+    createFeedbackSync,
     createPreorderSync,
     getGuestId,
     getProfile,
@@ -37,7 +38,6 @@
     localOrdered,
     localRatings,
     localServed,
-    pushFeedback,
     requestSync,
     saveProfile,
     type GuestProfile,
@@ -49,6 +49,7 @@
   let { data } = $props();
 
   let tasting = $derived(data.tasting as any);
+  /* Relu si le déroulé change pendant la soirée (cf. followHost). */
   let lots = $derived(data.lots as any[]);
   let total = $derived(lots.length);
 
@@ -61,6 +62,8 @@
   let direction = $state(1);
   let connected = $state(false);
   let channel: RealtimeChannel | null = null;
+  /** Dernier message de l'animateur : un plus ancien, encore en attente du déroulé, est abandonné. */
+  let hostMessage = 0;
 
   /* ——— État invité ——— */
   let profile = $state<GuestProfile>({ firstName: "", lastName: "", email: "", phone: "" });
@@ -73,8 +76,8 @@
   let showWelcome = $state(false);
   let showNotes = $state(false);
   let showRecap = $state(false);
-  /* Un délai par produit : commenter le produit suivant n'annule pas l'envoi du précédent. */
-  const commentTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Notes envoyées en base, renvoyées tant qu'elles n'y sont pas. */
+  let feedback: ReturnType<typeof createFeedbackSync> | null = null;
   let savedFlash = $state(false);
 
   /* ——— Pré-commande (le panier du récap, enregistré en base à chaque changement) ——— */
@@ -113,11 +116,23 @@
       photos = { ...Object.fromEntries(stored.map(([id, blob]) => [id, photoEntry(blob)])), ...photos };
     });
     preorder = createPreorderSync(tasting.id, () => ({ cart, profile }));
-    preorder.resume();
+    feedback = createFeedbackSync(
+      tasting.id,
+      (lotId) => {
+        const r = ratings[lotId];
+        return r ? { rating: r.rating, comment: r.comment, profile } : null;
+      },
+      () => {
+        savedFlash = true;
+        setTimeout(() => (savedFlash = false), 1400);
+      },
+    );
+    resumeSync();
 
     maxServed = localServed.get(tasting.id);
-    /* Soirée terminée : tout est débloqué, plus de produit servi à suivre (live_position est périmée). */
-    if (finished) return;
+    /* Soirée terminée : tout est débloqué, plus de produit servi à suivre (live_position est périmée).
+       Pas encore commencée : rien à suivre non plus. */
+    if (finished || upcoming) return;
     if (typeof tasting.live_position === "number") {
       hostPosition = clamp(tasting.live_position);
       markServed(hostPosition);
@@ -125,28 +140,61 @@
     }
 
     channel = joinLiveChannel(tasting.id, {
-      onPosition: (p) => {
-        hostPosition = clamp(p);
-        markServed(hostPosition);
-        if (follow) goTo(hostPosition, false);
-      },
+      onPosition: (p, lotId) => void followHost(p, lotId),
       onStatus: (ok) => {
         connected = ok;
         if (ok && channel) void requestSync(channel);
-        if (ok) preorder?.resume();
+        if (ok) resumeSync();
       },
     });
   });
+
+  /** Panier et notes pas encore en base (réseau perdu, page fermée) : renvoyés. */
+  function resumeSync() {
+    preorder?.resume();
+    feedback?.resume();
+  }
+
+  /**
+   * L'animateur sert le produit `lotId`, au rang `p`. S'il n'est pas à ce rang ici, le déroulé a changé
+   * depuis l'ouverture de la page : on le relit, pour ne pas faire noter un autre vin. Lecture ratée :
+   * on suit le produit s'il est dans l'ancien déroulé, sinon on attend et on réessaie.
+   */
+  async function followHost(p: number, lotId: string | null) {
+    const message = ++hostMessage;
+    let next = clamp(p);
+    if (lotId && lots[next]?.id !== lotId) {
+      const fresh = await fetchTastingLots(tasting.id);
+      if (destroyed || message !== hostMessage) return;
+      if (fresh?.length) replaceLots(fresh);
+      next = lots.findIndex((l) => l.id === lotId);
+      if (next < 0) {
+        if (!fresh) setTimeout(() => !destroyed && message === hostMessage && void followHost(p, lotId), 5000);
+        return;
+      }
+    }
+    hostPosition = next;
+    markServed(next);
+    if (follow) goTo(next, false);
+  }
+
+  /** Nouveau déroulé : chaque repère reste sur son produit, pas sur son rang. */
+  function replaceLots(fresh: any[]) {
+    const rank = (i: number) => fresh.findIndex((l) => l.id === lots[i]?.id);
+    const [shown, served, host] = [rank(index), rank(maxServed), hostPosition == null ? -1 : rank(hostPosition)];
+    lots = fresh;
+    index = Math.max(0, shown);
+    maxServed = Math.max(0, served);
+    localServed.save(tasting.id, maxServed);
+    hostPosition = host < 0 ? null : host;
+  }
 
   onDestroy(() => {
     destroyed = true;
     for (const p of Object.values(photos)) URL.revokeObjectURL(p.url);
     if (channel) void supabase.removeChannel(channel);
     /* Commentaire tapé il y a moins de 1,2 s : envoyé quand même en quittant la page. */
-    for (const [lotId, timer] of commentTimers) {
-      clearTimeout(timer);
-      void sync(lotId);
-    }
+    feedback?.close();
     preorder?.flush();
   });
 
@@ -207,46 +255,19 @@
     localRatings.save(tasting.id, ratings);
   }
 
-  /** Envoie la note telle qu'elle est au moment de l'envoi : un envoi retardé ne remet pas d'anciennes étoiles. */
-  async function sync(lotId: string) {
-    const r = ratings[lotId];
-    if (!r) return;
-    const ok = await pushFeedback({
-      tastingId: tasting.id,
-      lotId,
-      rating: r.rating,
-      comment: r.comment,
-      profile,
-    });
-    if (ok) {
-      savedFlash = true;
-      setTimeout(() => (savedFlash = false), 1400);
-    }
-  }
-
   /** null : l'invité retire sa note (la ligne envoyée sans étoiles fait foi). */
   function rate(n: number | null) {
     if (!current) return;
     persistRating(current, { rating: n });
     /* Cet envoi porte aussi le commentaire en attente. */
-    clearTimeout(commentTimers.get(current.id));
-    commentTimers.delete(current.id);
-    void sync(current.id);
+    feedback?.changed(current.id);
     if (navigator.vibrate) navigator.vibrate(12);
   }
 
   function onComment(e: Event) {
     if (!current) return;
-    const lotId = current.id;
     persistRating(current, { comment: (e.target as HTMLTextAreaElement).value });
-    clearTimeout(commentTimers.get(lotId));
-    commentTimers.set(
-      lotId,
-      setTimeout(() => {
-        commentTimers.delete(lotId);
-        void sync(lotId);
-      }, 1200),
-    );
+    feedback?.changed(current.id, 1200);
   }
 
   function setFavorite(lotId: string, on: boolean) {
@@ -286,7 +307,7 @@
     saveProfile(profile);
     showWelcome = false;
     /* La pré-commande en cours prend le prénom : l'animateur sait à qui elle est. */
-    if (cartCount > 0) preorder?.sync();
+    if (cartCount > 0) preorder?.schedule();
   }
 
   async function confirmOrder() {
@@ -389,7 +410,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} ononline={resumeSync} />
 
 <svelte:head>
   <title>{tasting ? `${tastingTitle(tasting)} — en direct` : "Dégustation"} — Mezzaterra</title>

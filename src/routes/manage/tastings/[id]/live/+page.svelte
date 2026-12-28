@@ -30,9 +30,9 @@
   import { formatTime, isLiveNow, productsRevealed } from "#lib/dates.ts";
   import ProductBottle from "#lib/components/site/ProductBottle.svelte";
   import Spinner from "#lib/ui/Spinner.svelte";
-  import { fetchSeats, fetchTastingWithLots, isParticipantRegistration, onlineSeats, onlineSeatsByCustomer, participantOrigin, placesLabel, tastingTitle, type SeatInfo } from "#lib/publicData.ts";
+  import { fetchSeats, fetchTastingLots, fetchTastingWithLots, isParticipantRegistration, onlineSeats, onlineSeatsByCustomer, participantOrigin, placesLabel, tastingTitle, type SeatInfo } from "#lib/publicData.ts";
   import { compareCustomersByLabel, customerDisplayLabel } from "#lib/customerDisplay.ts";
-  import { broadcastPosition, clampPosition, fetchLatestFeedback, joinLiveChannel, type FeedbackRow } from "#lib/live.ts";
+  import { broadcastPosition, clampPosition, createHostPosition, fetchLatestFeedback, joinLiveChannel, type FeedbackRow } from "#lib/live.ts";
   import { qrDataUrl } from "#lib/qr.ts";
   import { lotShortLabel, wineRobe, productStyle, productSubtitle, productTitle, productTypeLabel } from "#lib/products.ts";
   import { swatchStyle } from "#lib/productStyles.ts";
@@ -55,6 +55,23 @@
   let actionError = $state("");
 
   let position = $state(0);
+  /** Position en base, suivie et corrigée pendant la soirée (Piloter peut être ouvert sur deux appareils). */
+  const host = createHostPosition(tastingId, {
+    lotIds: () => lots.map((l) => l.id),
+    position: () => position,
+    loadLots: () => fetchTastingLots(tastingId),
+    show: (p, fresh) => {
+      if (fresh) lots = fresh;
+      position = p;
+    },
+  });
+  /** La soirée a commencé dans cet onglet : positions enregistrées et diffusées. */
+  let started = false;
+  /** Relectures de la base en cours : cet appareil peut être en retard, les invités attendent la réponse. */
+  let checks = 0;
+  let asked = false;
+  /** Produit annoncé en dernier par un autre appareil, le temps de vérifier. */
+  let heard: string | null = null;
   let channel: RealtimeChannel | null = null;
   let connected = $state(false);
   let guestCount = $state(0);
@@ -79,7 +96,7 @@
   let destroyed = false;
 
   onMount(async () => {
-    const res = await fetchTastingWithLots(tastingId);
+    const res = await fetchTastingWithLots(tastingId, { internal: true });
     if (destroyed) return;
     tasting = res.tasting;
     lots = res.lots;
@@ -87,8 +104,8 @@
     loading = false;
     if (!tasting) return;
 
-    /* Soirée terminée : plus de produit « en cours », on parcourt le déroulé sans rien diffuser. */
-    position = !finished && typeof tasting.live_position === "number" ? clamp(tasting.live_position) : 0;
+    /* Pas encore commencée ou terminée : pas de produit « en cours », on parcourt le déroulé sans rien diffuser. */
+    if (live) startLive();
     guestUrl = `${window.location.origin}/tastings/${tastingId}/live`;
     qr = await qrDataUrl(guestUrl, { size: 640 });
     if (destroyed) return;
@@ -98,9 +115,19 @@
       {
         onStatus: (ok) => {
           connected = ok;
-          if (ok && channel) void broadcastPosition(channel, position);
+          /* Réseau revenu : l'autre appareil a pu avancer entre-temps. */
+          asked = ok;
+          if (ok) void followHost();
         },
-        onSyncRequest: () => channel && void broadcastPosition(channel, position),
+        onSyncRequest: () => {
+          asked = true;
+          answer();
+        },
+        onPosition: (p, lotId) => {
+          const waiting = heard != null;
+          heard = lotId ?? lots[clamp(p)]?.id ?? "";
+          if (!waiting) void verifyHeard();
+        },
         onGuestCount: (n) => (guestCount = n),
       },
       "host",
@@ -109,7 +136,10 @@
     await refresh();
     if (destroyed) return;
     /* Pas de rafraîchissement quand l’onglet est caché ; une fois la soirée terminée, rien ne presse. */
-    poll = setInterval(() => document.hidden || refresh(), finished ? 60_000 : 8000);
+    poll = setInterval(() => {
+      tick();
+      if (!document.hidden) void refresh();
+    }, finished ? 60_000 : 8000);
   });
 
   onDestroy(() => {
@@ -122,14 +152,69 @@
     return clampPosition(p, lots.length);
   }
 
-  async function setPosition(p: number) {
+  /** Reprend au produit enregistré : ce qui a été parcouru avant la soirée n'était qu'un aperçu. */
+  function startLive() {
+    started = true;
+    position = clamp(tasting.live_position ?? 0);
+    host.start(position);
+  }
+
+  /** L'heure tourne : un onglet ouvert la veille passe en direct le jour venu. */
+  function tick() {
+    now = new Date();
+    if (live && !started) startLive();
+  }
+
+  /** Dit aux invités quel produit est servi. */
+  function announce() {
+    if (live && channel && current && !destroyed) void broadcastPosition(channel, position, current.id);
+  }
+
+  /** Répond aux invités qui demandent où en est la soirée, une fois la base relue. */
+  function answer() {
+    if (!asked || checks) return;
+    asked = false;
+    announce();
+  }
+
+  /** Se met à jour d'après la base (déroulé modifié : annoncé aux invités). Vrai si elle porte le produit affiché. */
+  async function followHost(): Promise<boolean> {
+    if (!live) return false;
+    checks++;
+    const { changed, confirmed } = await host.check();
+    checks--;
+    if (changed) asked = true;
+    answer();
+    return confirmed;
+  }
+
+  /**
+   * Un autre appareil annonce un produit. Si c'est l'autre animateur, il l'écrit en base au même moment :
+   * on la relit juste après pour le suivre. Si la base ne le confirme toujours pas (appareil en retard,
+   * message d'un petit malin), on ramène les invités au produit servi.
+   */
+  async function verifyHeard() {
+    await wait(1000);
+    await followHost();
+    if (heard !== current?.id) {
+      await wait(3000);
+      if ((await followHost()) && heard !== current?.id) announce();
+    }
+    heard = null;
+  }
+
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function setPosition(p: number) {
+    const wasStarted = started;
+    tick();
+    if (started !== wasStarted) return;
     const next = clamp(p);
     if (next === position) return;
     position = next;
-    if (finished) return;
-    if (channel) void broadcastPosition(channel, position);
-    const { error: e } = await supabase.from("tasting").update({ live_position: position }).eq("id", tastingId);
-    if (e) console.warn("live_position non enregistrée :", e.message);
+    if (!live) return;
+    announce();
+    void host.save();
   }
 
   /** Places prises (participants et réservations en ligne, comptés par la base). */
@@ -141,15 +226,18 @@
 
   async function refresh() {
     await Promise.all([
+      followHost(),
+      /* Un relevé raté garde le précédent : une coupure n'affiche pas une soirée sans vente ni demande. */
       (async () => {
-        const { data } = await supabase
+        const { data, error: e } = await supabase
           .from("sale")
           .select("id, status, total_price, customer_id, sale_item ( lot_id, quantity )")
           .eq("tasting_id", tastingId);
-        eveningSales = countedEveningSales((data || []) as any[]);
+        if (e) return;
+        eveningSales = countedEveningSales(data as any[]);
       })(),
       (async () => {
-        seats = await fetchSeats(tastingId);
+        seats = (await fetchSeats(tastingId)) ?? seats;
       })(),
       (async () => {
         const ids = lots.map((w) => w.id);
@@ -157,16 +245,16 @@
         stockMap = await fetchStockMap(ids).catch(() => null);
       })(),
       (async () => {
-        /* Un relevé raté garde les notes précédentes. */
         feedback = await fetchLatestFeedback({ tastingId }).catch(() => feedback);
       })(),
       (async () => {
-        const { data } = await supabase
+        const { data, error: e } = await supabase
           .from("wish_request")
           .select("*")
           .eq("tasting_id", tastingId)
           .order("created_at", { ascending: false });
-        wishes = (data || []) as unknown as WishRequest[];
+        if (e) return;
+        wishes = data as unknown as WishRequest[];
       })(),
       (async () => {
         const { data, error: e } = await supabase
@@ -183,7 +271,6 @@
           .select("*")
           .eq("tasting_id", tastingId)
           .order("created_at", { ascending: true });
-        /* Un relevé raté ne fait pas passer les inscrits du site pour des ajouts à la main. */
         if (e) return;
         registrations = data;
       })(),
@@ -192,7 +279,6 @@
           .from("tasting_customer")
           .select("seats, customer ( id, first_name, last_name, company_name, email, phone_number )")
           .eq("tasting_id", tastingId);
-        /* Un relevé raté garde la liste précédente plutôt que d'afficher « Aucun participant ». */
         if (e) return;
         participants = data
           .filter((r) => r.customer)
@@ -266,11 +352,13 @@
   let currentOrdered = $derived(current ? (stats.get(current.id)?.wanted ?? 0) : 0);
   /* Absent de la vue : aucun mouvement, donc 0 bouteille (et non « inconnu »). */
   let currentStock = $derived(current && stockMap ? (stockMap.get(current.id) ?? 0) : null);
-  let isLiveDay = $derived(tasting ? isLiveNow(tasting.date) : false);
+  let now = $state.raw(new Date());
+  /** Le jour même, jusqu'à 6 h le lendemain : seul moment où la position est enregistrée et diffusée. */
+  let live = $derived(tasting ? isLiveNow(tasting.date, now) : false);
   /** Lendemain 6 h passé : la soirée n'est plus pilotée (cf. vue invité). */
-  let finished = $derived(tasting ? productsRevealed(tasting.date) : false);
+  let finished = $derived(tasting ? productsRevealed(tasting.date, now) : false);
   let headerSubtitle = $derived(tasting
-    ? [formatDate(tasting.date), tasting.location, tasting.start_time ? `${isLiveDay ? "depuis" : "à"} ${formatTime(tasting.start_time)}` : ""].filter(Boolean).join(" · ")
+    ? [formatDate(tasting.date), tasting.location, tasting.start_time ? `${live ? "depuis" : "à"} ${formatTime(tasting.start_time)}` : ""].filter(Boolean).join(" · ")
     : "");
 </script>
 
@@ -357,7 +445,7 @@
     back={{ href: "/manage/tastings", label: "Dégustations" }}
   >
     {#snippet badge()}
-        {#if tasting && isLiveDay}
+        {#if tasting && live}
           <span class={["live-badge", { off: !connected }]}>
             <span class="dot" aria-hidden="true"></span>{connected ? "En direct" : "Connexion…"}
           </span>
@@ -409,6 +497,8 @@
           <span class="t-caption">Progression</span>
           {#if finished}
             <span class="band-v">Terminée <small>· {lots.length} au déroulé</small></span>
+          {:else if !live}
+            <span class="band-v">À venir <small>· {lots.length} au déroulé</small></span>
           {:else}
             <span class="band-v">{currentLabel} {position + 1} <small>sur {lots.length}</small></span>
           {/if}
@@ -421,11 +511,14 @@
             {#snippet actions()}
                                 <a class="edit-link" href="/manage/tastings?id={tastingId}">Modifier</a>
                               {/snippet}
+            {#if !live && !finished}
+              <p class="t-caption preview-note">Aperçu : rien n’est montré aux invités avant le jour de la dégustation.</p>
+            {/if}
             <ol class="steps">
               {#each lots as w, i (w.id)}
                 {const st = $derived(stats.get(w.id))}
                 <li>
-                  <button type="button" class={["step", { current: i === position }]} aria-current={i === position ? (finished ? "true" : "step") : undefined} onclick={() => setPosition(i)}>
+                  <button type="button" class={["step", { current: i === position }]} aria-current={i === position ? (live ? "step" : "true") : undefined} onclick={() => setPosition(i)}>
                     <span class="step-num">{i + 1}</span>
                     <StyleDot type={w.product?.product_type} />
                     <span class="step-main">
@@ -434,8 +527,8 @@
                         {w.product?.producer?.name ?? ""}{soldByLot.get(w.id) ? ` · ${soldByLot.get(w.id)} bt. vendues` : ""}{st?.wanted ? ` · ${st.wanted} demandées` : ""}{st?.avg != null ? ` · ★ ${st.avg.toFixed(1)}` : ""}
                       </span>
                     </span>
-                    <!-- Soirée terminée : ni servi ni en cours, la ligne surlignée est juste celle consultée. -->
-                    {#if !finished}
+                    <!-- Avant ou après la soirée : ni servi ni en cours, la ligne surlignée est juste celle consultée. -->
+                    {#if live}
                       {#if i < position}
                         <span class="step-badge done"><IconCheck size={13} strokeWidth={2} aria-hidden="true" /> Servi</span>
                       {:else if i === position}
@@ -487,7 +580,7 @@
 
           <Card title="Commandes des participants" id="orders" padded={false}>
             {#snippet actions()}
-                                {#if !finished}<span class="t-caption">Flèches ← → ou espace pour avancer</span>{/if}
+                                {#if live}<span class="t-caption">Flèches ← → ou espace pour avancer</span>{/if}
                               {/snippet}
             {#if wishes.length === 0 && preorders.length === 0}
               <EmptyState icon={IconInbox} title="Aucune commande pour l’instant" text="Les invités commandent depuis le récap de leur téléphone." compact />
@@ -677,6 +770,10 @@
     font-size: 13px;
     font-weight: 600;
     text-decoration: none;
+  }
+
+  .preview-note {
+    margin: 0 0 8px;
   }
 
   .steps {
