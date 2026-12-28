@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { refreshAll } from "$app/navigation";
   import { supabase } from "#lib/supabase.ts";
   import { cart, CART_MAX_PER_LOT } from "#lib/cart.svelte.ts";
+  import { attemptFor, awaitConfirmation, forgetAttempt, leaveAttempt } from "#lib/orderAttempt.ts";
   import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "#lib/paymentMethods.ts";
   import { contactHref } from "#lib/contact.ts";
   import { fetchAvailability, type AvailabilityOf } from "#lib/publicData.ts";
@@ -53,6 +55,22 @@
   onMount(async () => {
     if (!data.shop.open) return;
     cart.load();
+    /* Retour arrière depuis Stripe : libéré avant de lire la disponibilité, sinon ses propres bouteilles
+       passeraient pour épuisées. */
+    if (await leavePrevious()) return;
+    await loadLots();
+    loading = false;
+  });
+
+  /** Tentative laissée en plan : abandonnée ; vrai si elle est en fait passée (départ vers sa confirmation). */
+  async function leavePrevious(content?: string): Promise<boolean> {
+    const url = await leaveAttempt(content);
+    if (url) window.location.href = url;
+    return !!url;
+  }
+
+  /** Prix et disponibilité du moment des lots du panier. */
+  async function loadLots() {
     const ids = Object.keys(cart.items);
     const [lotRes, avail] = await Promise.all([
       ids.length
@@ -60,11 +78,10 @@
         : Promise.resolve({ data: [] }),
       fetchAvailability(ids),
     ]);
-    if ("error" in lotRes && lotRes.error) loadFailed = true;
+    loadFailed = "error" in lotRes && !!lotRes.error;
     lots = Object.fromEntries(((lotRes.data ?? []) as any[]).map((l) => [l.id, l]));
     availability = avail;
-    loading = false;
-  });
+  }
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -74,22 +91,38 @@
       return;
     }
     submitting = true;
+    const order = {
+      items: lines.map((l) => ({ lot_id: l.id, quantity: l.quantity })),
+      payment: data.shop.onlinePayment ? "online" : "on_delivery",
+      fulfilment,
+      ...form,
+      age_ok: ageOk,
+      terms_ok: termsOk,
+    };
     try {
+      /* Commande changée après une réponse perdue : la précédente est d'abord abandonnée. */
+      const content = JSON.stringify(order);
+      if (await leavePrevious(content)) return;
       const res = await fetch("/api/order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          items: lines.map((l) => ({ lot_id: l.id, quantity: l.quantity })),
-          payment: data.shop.onlinePayment ? "online" : "on_delivery",
-          fulfilment,
-          ...form,
-          age_ok: ageOk,
-          terms_ok: termsOk,
+          ...order,
+          attempt_id: attemptFor(content),
+          total_cents: Math.round((subtotal + fee) * 100),
           turnstileToken,
         }),
       });
       const body = await res.json().catch(() => null);
+      /* Refus de create_web_order : cette tentative n'a pas (ou plus) de commande. Prix, stock ou réglages
+         ont pu changer : le panier affiche ceux du moment avant de valider de nouveau. Tout autre échec
+         garde la tentative, sa commande existe peut-être. */
+      if (res.status === 409) {
+        forgetAttempt();
+        await Promise.all([loadLots(), refreshAll()]);
+      }
       if (!res.ok || !body?.url) throw new Error(body?.message || "La commande n’a pas pu être créée. Merci de réessayer.");
+      if (body.id) awaitConfirmation(body.id);
       /* Vers la page de paiement Stripe, ou la confirmation ; « submitting » reste vrai jusqu'au départ. */
       window.location.href = body.url;
     } catch (err) {
@@ -101,12 +134,13 @@
 </script>
 
 <!-- Retour arrière depuis Stripe ou la confirmation : la page revient du cache, le bouton redevient
-     cliquable et le panier est relu (vidé par la confirmation : pas de seconde commande). -->
+     cliquable et le panier est relu (vidé par la confirmation : pas de seconde commande). Un paiement
+     laissé en plan est d'abord fermé et ses bouteilles libérées. -->
 <svelte:window
-  onpageshow={(e) => {
+  onpageshow={async (e) => {
     if (!e.persisted) return;
-    submitting = false;
     cart.load(true);
+    if (!(await leavePrevious())) submitting = false;
   }}
 />
 
