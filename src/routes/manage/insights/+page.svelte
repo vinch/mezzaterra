@@ -14,6 +14,8 @@
     tastingRoi,
     type MarginSummary,
     lotStats,
+    isToCollect,
+    toCollectLabel,
     type TastingRoi,
     type LotStats,
   } from "#lib/analytics.ts";
@@ -35,6 +37,8 @@
   /** Marge de toutes les ventes de produits, au coût de revient : prix d'achat connu uniquement (marginOf). */
   let margin = $state.raw<MarginSummary>(marginOf([]));
   let unpricedTransports = $state(0);
+  /** CA produits des ventes livrées pas encore payées. */
+  let toCollect = $state(0);
   let roi = $state<TastingRoi[]>([]);
   type Tab = "margins" | "rotation" | "tastings";
   const TABS: { key: Tab; label: string }[] = [
@@ -54,7 +58,7 @@
     margin: (s: LotStats) => s.margin,
     stock: (s: LotStats) => s.stock,
   };
-  type RotationRow = LotStats & { value: number | null; monthsLeft: number | null };
+  type RotationRow = LotStats & { value: number | null };
   const ROTATION_SORT = {
     product: (r: RotationRow) => lotLabel(r.lot),
     stock: (r: RotationRow) => r.stock,
@@ -85,6 +89,8 @@
       stats = lotStats(ds, lines);
       margin = marginOf(lines);
       unpricedTransports = ds.unpricedTransports;
+      const unpaid = new Set(ds.sales.filter(isToCollect).map((s) => s.id));
+      toCollect = lines.reduce((sum, l) => (!l.isTastingFee && unpaid.has(l.saleId) ? sum + l.revenue : sum), 0);
       roi = await tastingRoi(ds, lines);
     } catch (e) {
       error = errorMessage(e);
@@ -103,8 +109,6 @@
     .map((s): RotationRow => ({
       ...s,
       value: costValue(s.lot, s.stock),
-      /* Ventes mensuelles moyennes sur la période observée → mois de stock restants. */
-      monthsLeft: s.sold > 0 && s.lastSale ? s.stock / Math.max(0.25, s.sold / 12) : null,
     })), rotationSort, ROTATION_SORT));
   let sortedRoi = $derived(sortedBy(roi, roiSort, ROI_SORT));
 
@@ -137,7 +141,9 @@
     <div class="error-message" role="alert">{error}</div>
   {:else}
     <div class="kpis">
-      <KpiCard label="CA produits encaissé" value={formatEUR(totals.revenue, true)} icon={IconEuro} />
+      <KpiCard label="CA produits" value={formatEUR(totals.revenue, true)} icon={IconEuro}>
+        Ventes payées, livrées ou clôturées{#if toCollect}<div class="t-warn">{toCollectLabel(toCollect)}</div>{/if}
+      </KpiCard>
       <KpiCard label="Marge brute" value={formatEUR(margin.margin, true)} icon={IconChart}>
         {#if margin.freight}<div>{freightLabel(margin.freight)}</div>{/if}
         {#if unpricedTransports}<div class="t-warn">{unpricedTransportLabel(unpricedTransports)}</div>{/if}
@@ -155,7 +161,7 @@
         livré est réparti entre les contenants de ses commandes au prorata du volume (un bidon de 5 L compte
         comme 6,7 bouteilles de 75 cl), en moyenne si le produit est venu en plusieurs fois ; sans transport
         enregistré, il vaut 0.
-        Marge = CA encaissé (remises et ristournes incluses) − coût de revient × bouteilles vendues.
+        Marge = CA (remises et ristournes incluses) − coût de revient × bouteilles vendues.
         Un produit sans prix d’achat reste hors marge. La marge unitaire est calculée au prix catalogue.
       </p>
       <DataTable caption="Marges par produit">
@@ -198,7 +204,8 @@
     {:else if tab === "rotation"}
       <p class="explain">
         Produits en stock, du plus « endormi » au plus actif. La valeur est calculée au coût de revient
-        (achat + transport). Les mois de stock sont estimés à partir du rythme de vente observé.
+        (achat + transport). Les mois de stock sont estimés au rythme de vente des 12 derniers mois,
+        ou depuis l’arrivée du produit s’il est plus récent.
       </p>
       <DataTable caption="Rotation du stock">
           <thead>
@@ -220,12 +227,12 @@
                 <td>{r.lastSale ? `${formatDate(r.lastSale)} (${r.idleDays} j)` : "Jamais vendu"}</td>
                 <td class="num">{r.monthsLeft != null ? Math.round(r.monthsLeft) : "—"}</td>
                 <td>
-                  {#if r.idleDays == null || r.idleDays >= 180}
+                  {#if r.idleDays >= 180}
                     <StockBadge kind="dormant" />
                   {:else if r.idleDays >= 90}
                     <span class="tag mid">Lent</span>
                   {:else}
-                    <span class="tag good">Actif</span>
+                    <span class="tag good">{r.lastSale ? "Actif" : "Récent"}</span>
                   {/if}
                 </td>
               </tr>
