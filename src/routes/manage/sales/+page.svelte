@@ -53,6 +53,7 @@
     lineDiscountError,
     lineDiscountLabel,
     paymentMethodLabel,
+    quantitiesByLot,
     saleItemDescription,
     saleTotal,
     salesLabel,
@@ -208,7 +209,8 @@
     const [stock, held] = counts;
     return list.map((v) => {
       const reserved = held.get(v.id) ?? 0;
-      return { ...v, stock: Math.max(0, (stock.get(v.id) ?? 0) - reserved), reserved };
+      const onHand = stock.get(v.id) ?? 0;
+      return { ...v, onHand, stock: Math.max(0, onHand - reserved), reserved };
     });
   }
   const hasUnknownStock = (list: any[]) => list.some((v) => v.stock == null);
@@ -238,7 +240,9 @@
     if (!loaded) return;
     const [fresh, items] = loaded;
 
-    lots = fresh;
+    /* Bouteilles de cette vente promises aussi à une autre : elle garde les siennes, s'il y en a en cave. */
+    const own = quantitiesByLot(items);
+    lots = fresh.map((v) => (v.stock == null ? v : { ...v, stock: Math.max(v.stock, Math.min(v.onHand, own.get(v.id) ?? 0)) }));
     editingSale = sale;
     formData = {
       date: isoDateOnly(sale.date),

@@ -406,18 +406,19 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       if (noPrice.length) {
         return failure(`Pas de prix catalogue pour ${noPrice.map((l) => lotLabel(l.lot)).join(", ")} : demande le prix (unit_price).`);
       }
-      /* Même règle que la page Ventes : pas plus de bouteilles par lot que le stock disponible, réservations déduites. */
-      const short = [...quantitiesByLot(lines)].filter(([id, qty]) => qty > (stock.get(id) ?? 0) - (reserved.get(id) ?? 0));
-      if (short.length) {
-        return failure(
-          `Stock insuffisant, vente non créée : ${short.map(([id, qty]) => `${qty} demandé(s) pour ${stock.get(id) ?? 0} en stock${reservedNote(reserved.get(id))} (${lotLabel(byId.get(id))})`).join(" ; ")}.`,
-        );
-      }
       const total = itemsSubtotal(lines);
       const repeated = recent?.data?.find((s) => s.total_price === total);
       if (repeated) {
         return text(
           `Pas créée : une vente de ${formatEUR(total)} pour ${customerDisplayLabel(customer)} a été créée il y a moins de ${REPEAT_MINUTES} min (sale_id: ${repeated.id}). S'il s'agit bien d'une seconde vente, rappelle avec confirm_repeat: true.`,
+        );
+      }
+      /* Même règle que la page Ventes : pas plus de bouteilles par lot que le stock disponible, réservations déduites. Après le contrôle
+         des doublons : une vente tout juste créée a déjà réservé ces bouteilles. */
+      const short = [...quantitiesByLot(lines)].filter(([id, qty]) => qty > (stock.get(id) ?? 0) - (reserved.get(id) ?? 0));
+      if (short.length) {
+        return failure(
+          `Stock insuffisant, vente non créée : ${short.map(([id, qty]) => `${qty} demandé(s) pour ${stock.get(id) ?? 0} en stock${reservedNote(reserved.get(id))} (${lotLabel(byId.get(id))})`).join(" ; ")}.`,
         );
       }
       const { data: saleId, error } = await db.rpc("save_sale", {
