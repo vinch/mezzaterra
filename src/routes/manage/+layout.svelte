@@ -135,8 +135,9 @@
     { href: "/manage/customers", label: "Clients", icon: IconUsers },
   ]);
 
-  afterNavigate(({ shallow }) => {
-    if (shallow) return;
+  afterNavigate(({ shallow, type }) => {
+    /* Changement d'onglet d'une liste : la page reste (un retour arrière, lui, en change). */
+    if (shallow && type !== "popstate") return;
     moreOpen = false;
     void refreshCounts();
   });
