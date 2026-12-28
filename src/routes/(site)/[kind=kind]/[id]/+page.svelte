@@ -6,7 +6,7 @@
   import ProductAbout from "#lib/components/site/ProductAbout.svelte";
   import ProductCard from "#lib/components/site/ProductCard.svelte";
   import { contactHref } from "#lib/contact.ts";
-  import { fetchAvailability, type AvailabilityOf } from "#lib/publicData.ts";
+  import { combinedAvailability, fetchAvailability, firstAvailable, type AvailabilityOf } from "#lib/publicData.ts";
   import {
     findNote,
     varietiesText,
@@ -141,7 +141,7 @@
                 aria-current={f.id === v.id ? "page" : undefined}
                 data-sveltekit-reset="false"
               >
-                {formatVolume(f.volume_ml)}{f.price != null ? ` · ${formatEUR(f.price)}` : ""}
+                {formatVolume(f.volume_ml)}{f.price > 0 ? ` · ${formatEUR(f.price)}` : ""}
               </a>
             {/each}
           </nav>
@@ -158,7 +158,7 @@
 
         <div class="actions">
           {#if buyable}
-            {#if stock?.in_stock}
+            {#if !stock || stock.in_stock}
               <button type="button" class="mz-btn" onclick={() => cart.add(v.id)}>Ajouter au panier</button>
               {#if inCart}<a class="mz-link in-cart" href="/panier">{inCart} dans le panier →</a>{/if}
             {/if}
@@ -191,8 +191,15 @@
         </div>
       </div>
       <div class="mz-product-grid">
-        {#each data.fromProducer as other (other.id)}
-          <div><ProductCard lot={other} href={lotHref(other)} availability={availability?.(other.id) ?? null} /></div>
+        {#each data.fromProducer as { lot: other, formats } (other.id)}
+          <div>
+            <ProductCard
+              lot={other}
+              {formats}
+              href={lotHref(firstAvailable(availability, formats))}
+              availability={combinedAvailability(availability, formats)}
+            />
+          </div>
         {/each}
       </div>
     </section>

@@ -80,6 +80,11 @@ export function isPayableOnline(sale: { status: string | null; invoice_number: s
   return canTransition("sale", sale.status, "paid") && !sale.invoice_number && toNumber(sale.total_price) >= ONLINE_PAYMENT_MIN_EUR;
 }
 
+/** Vente réglée : numérotée (au paiement, même « Livrée » ensuite), « Payée » ou « Clôturée ». */
+export function isSettled(sale: { status: string | null; invoice_number: string | null }): boolean {
+  return !!sale.invoice_number || sale.status === "paid" || sale.status === "closed";
+}
+
 /**
  * Mode de paiement encore modifiable : vente pas encore payée (« En attente » ou « Livrée »), donc sans
  * facture numérotée (une vente payée puis livrée la garde), comme set_sale_payment_method en base.

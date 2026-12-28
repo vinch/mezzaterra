@@ -26,6 +26,11 @@ export function signedQuantity(value: string, quantity: number): number {
   return stockReason(value)?.type === "in" ? Math.abs(quantity) : -Math.abs(quantity);
 }
 
+/** « 1 réservée », « 4 réservées » : en cave mais déjà promises (ventes en attente, commandes en ligne). */
+export function reservedLabel(n: number): string {
+  return `${n} réservée${n > 1 ? "s" : ""}`;
+}
+
 /**
  * Suppression refusée d'un lot ou d'un produit (`what` : « ce millésime », « cette huile ») : phrase
  * claire s'il est encore utilisé (23503, clé étrangère), sinon l'erreur de la base.

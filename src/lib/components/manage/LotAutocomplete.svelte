@@ -4,6 +4,7 @@
   import StyleDot from "#lib/ui/StyleDot.svelte";
   import { lotShortLabel, lotVolume, wineRobe } from "#lib/products.ts";
   import { formatEUR } from "#lib/format.ts";
+  import { reservedLabel } from "#lib/stock.ts";
 
   interface Props {
     onchange?: () => void;
@@ -62,6 +63,7 @@
         name: optionName(v),
         producer: v.product?.producer?.name || "",
         stock,
+        reserved: getAvailableStock ? (v.reserved ?? 0) : 0,
         price: v.price,
         added: isLotAlreadyAdded(v.id),
       };
@@ -83,7 +85,7 @@
         <StyleDot robe={option.robe} />
         <span class="opt-main">
           <strong>{option.name}</strong>
-          <small>{option.producer}{option.added ? " · déjà ajouté" : ""}</small>
+          <small>{option.producer}{option.added ? " · déjà ajouté" : ""}{option.reserved ? ` · ${reservedLabel(option.reserved)}` : ""}</small>
         </span>
         {#if getAvailableStock}
           <span class={["opt-stock", { low: option.stock != null && option.stock <= 3 }]}>{option.stock ?? "—"} bt.</span>

@@ -487,6 +487,12 @@ select:disabled {
   pointer-events: none;
 }
 
+/* Choix impossible pour l'instant : la raison est écrite à côté. */
+.ui-chip:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .ui-chip:has(input:focus-visible) {
   outline: 2px solid var(--teal-600);
   outline-offset: 2px;

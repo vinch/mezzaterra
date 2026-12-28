@@ -62,6 +62,17 @@ export async function fetchStockMap(lotIds?: string[], client: SupabaseClient<Da
   return stock;
 }
 
+/**
+ * Bouteilles réservées par lot : ventes « En attente » et commandes en ligne en cours de paiement. Elles
+ * sont encore dans le stock physique (`fetchStockMap`) mais déjà promises. `exceptSale` : vente à ne pas
+ * compter, celle qu'on modifie. Avant la migration 20261228150000 (PGRST202) : aucune réservation connue.
+ */
+export async function fetchReservedMap(exceptSale?: string, client: SupabaseClient<Database> = supabase): Promise<Map<string, number>> {
+  const { data, error } = await client.rpc("admin_lot_reservations", { p_except_sale: exceptSale });
+  if (error && error.code !== "PGRST202") throw new Error(error.message);
+  return new Map((data ?? []).map((r) => [r.lot_id, r.quantity]));
+}
+
 /** Stock d'un lot ; null s'il est illisible (affiché comme tel, pas en rupture). */
 export function lotStock(lotId: string): Promise<number | null> {
   return fetchStockMap([lotId])
