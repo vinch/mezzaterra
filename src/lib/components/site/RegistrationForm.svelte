@@ -1,7 +1,7 @@
 <script lang="ts">
   import { preventDefault } from "#lib/ui/events.ts";
   import { onMount } from "svelte";
-  import { supabase } from "#lib/supabase.ts";
+  import TurnstileWidget, { TURNSTILE_ON } from "#lib/components/site/TurnstileWidget.svelte";
   import { fetchSeats, type SeatInfo } from "#lib/publicData.ts";
 
   interface Props {
@@ -19,14 +19,8 @@
   let submitting = $state(false);
   let result = $state<"confirmed" | "waitlist" | "already_registered" | null>(null);
   let errorMsg = $state("");
-
-  const ERRORS: Record<string, string> = {
-    invalid_email: "Cette adresse email ne semble pas valide.",
-    invalid_name: "Merci d’indiquer votre prénom.",
-    invalid_seats: "Le nombre de places doit être compris entre 1 et 10.",
-    past: "Cette dégustation est déjà passée.",
-    not_found: "Cette dégustation n’existe plus.",
-  };
+  let captcha = $state<TurnstileWidget>();
+  let turnstileToken = $state("");
 
   onMount(async () => {
     seats = await fetchSeats(tastingId);
@@ -40,25 +34,27 @@
       errorMsg = "Prénom et email sont obligatoires.";
       return;
     }
+    if (TURNSTILE_ON && !turnstileToken) {
+      errorMsg = "Merci de confirmer que vous n’êtes pas un robot.";
+      return;
+    }
     submitting = true;
 
-    const { data, error } = await supabase.rpc("register_for_tasting", {
-      p_tasting_id: tastingId,
-      p_first_name: firstName.trim(),
-      p_last_name: lastName.trim(),
-      p_email: email.trim(),
-      p_phone: phone.trim(),
-      p_seats: count,
-    });
+    const res = await fetch("/api/registration", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tastingId, firstName, lastName, email, phone, seats: count, turnstileToken }),
+    }).catch(() => null);
+    const body = await res?.json().catch(() => null);
 
     submitting = false;
-    if (error) {
-      const key = Object.keys(ERRORS).find((k) => error.message?.includes(k));
-      errorMsg = key ? ERRORS[key] : "Impossible d’enregistrer votre inscription pour le moment.";
+    if (!res?.ok || !body?.status) {
+      errorMsg = body?.message || "Impossible d’enregistrer votre inscription pour le moment.";
+      captcha?.reset();
       return;
     }
 
-    result = data as typeof result;
+    result = body.status;
     seats = await fetchSeats(tastingId);
   }
 </script>
@@ -113,6 +109,16 @@
           <button type="button" onclick={() => (count = Math.min(10, count + 1))} aria-label="Une place de plus">+</button>
         </div>
       </div>
+      {#if TURNSTILE_ON}
+        <div class="captcha">
+          <TurnstileWidget
+            bind:this={captcha}
+            bind:token={turnstileToken}
+            action="inscription"
+            onloaderror={() => (errorMsg = "La vérification anti-robot n’a pas pu se charger. Rechargez la page ou écrivez-nous.")}
+          />
+        </div>
+      {/if}
       <div class="submit">
         <button class="mz-btn mz-btn--block" type="submit" disabled={submitting}>
           {submitting ? "Envoi…" : full ? "Rejoindre la liste d’attente" : "Réserver ma place"}
@@ -202,6 +208,10 @@
     text-align: center;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+  }
+
+  .captcha {
+    grid-column: 1 / -1;
   }
 
   .submit {
