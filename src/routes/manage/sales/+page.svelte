@@ -36,12 +36,17 @@
     IconTrash,
     IconX,
   } from "#lib/ui/icons.ts";
-  import { fold, formatDate, formatEUR, formatPercent, initials, toNumber } from "#lib/format.ts";
+  import { fold, formatDate, formatEUR, formatPercent, initials, toNumber, toNumberOrNull } from "#lib/format.ts";
   import { isoDateOnly, todayIso } from "#lib/dates.ts";
   import { lineTotal } from "#lib/analytics.ts";
   import { robePreference, lotProductLabel, lotShortLabel } from "#lib/products.ts";
   import { styleByKey } from "#lib/productStyles.ts";
+  import { bottlesLabel } from "#lib/stock.ts";
+  import { revealError } from "#lib/ui/revealError.ts";
+  import { REPEAT_MINUTES } from "#lib/mcp.ts";
   import {
+    LINE_INCOMPLETE,
+    LINE_NOT_ADDED,
     PAYMENT_METHOD_OPTIONS,
     SALE_LINE_ITEMS_SELECT,
     SALE_SORT_VALUES,
@@ -359,14 +364,16 @@
     }
     if (selectedLotId) {
       const lot = lots.find((v) => v.id === selectedLotId);
-      if (lot && lot.price) {
-        selectedPrice = lot.price.toString();
-      }
+      if (lot) selectedPrice = lot.price != null ? String(lot.price) : "";
     }
   }
 
   function addSaleItem() {
-    if (!selectedQuantity || !selectedPrice) return;
+    /* Un prix à 0 est un prix (bouteille offerte) : seul un champ vide manque. */
+    if (!selectedLotId || toNumberOrNull(selectedQuantity) == null || toNumberOrNull(selectedPrice) == null) {
+      error = LINE_INCOMPLETE;
+      return;
+    }
 
     const discountVal = toNumber(selectedDiscount);
     if (discountVal > 0 && !selectedDiscountType) {
@@ -395,7 +402,6 @@
     const tasting = selectedLotId === TASTING_SELECT_VALUE;
     let lot: any = null;
     if (!tasting) {
-      if (!selectedLotId) return;
       const availableStock = getAvailableStock(selectedLotId);
       if (availableStock == null) {
         error = "Stock indisponible : impossible d’ajouter des bouteilles pour l’instant.";
@@ -432,8 +438,12 @@
   }
 
   /** Création ou modification (selon `editingSale`) de la vente et de ses lignes. */
-  async function submitForm() {
+  async function saveForm() {
     if (saving) return;
+    if (selectedLotId || toNumberOrNull(selectedQuantity) != null) {
+      error = LINE_NOT_ADDED;
+      return;
+    }
     if (!formData.customer_id || saleItems.length === 0) {
       error = "Le client et au moins un article sont obligatoires";
       return;
@@ -1104,7 +1114,7 @@
             <AmountTypeInput bind:amount={selectedDiscount} bind:type={selectedDiscountType} ariaLabel="Remise sur la ligne" />
           </div>
           <div class="add-btn">
-            <Button onclick={addSaleItem}><IconPlus size={16} strokeWidth={1.75} /> Ajouter</Button>
+            <Button onclick={addItem}><IconPlus size={16} strokeWidth={1.75} /> Ajouter</Button>
           </div>
         </div>
       </div>

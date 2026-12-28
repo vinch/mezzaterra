@@ -116,6 +116,11 @@ export function lineDiscountLabel(item: { discount: unknown; discount_type?: str
   return item.discount_type === "percent" ? `−${formatPercent(discount)}` : `−${formatEUR(discount)}`;
 }
 
+/** Ligne d'article (vente ou commande) ajoutée sans produit, quantité ou prix. */
+export const LINE_INCOMPLETE = "Choisissez un produit, une quantité et un prix (0 si c’est offert), puis « Ajouter ».";
+/** Enregistrement refusé tant que la ligne en cours de saisie n'est ni ajoutée ni vidée : elle serait perdue. */
+export const LINE_NOT_ADDED = "Le dernier article n’est pas encore dans la liste : cliquez sur « Ajouter », ou videz le produit et la quantité.";
+
 /** Lignes de vente : remises et note (ligne dégustation) en plus des lignes d'articles. */
 export const SALE_LINE_ITEMS_SELECT = `${LINE_ITEMS_SELECT}, discount, discount_type, note` as const;
 
