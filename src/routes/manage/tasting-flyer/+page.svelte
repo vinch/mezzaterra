@@ -5,7 +5,7 @@
   import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
   import Spinner from "#lib/ui/Spinner.svelte";
   import { supabase } from "#lib/supabase.ts";
-  import { addDaysIso, todayIso } from "#lib/dates.ts";
+  import { addDaysIso, parseIsoDate, todayIso } from "#lib/dates.ts";
   import { isPrivateTasting } from "#lib/publicData.ts";
   import {
     FLYER_WIDTH,
@@ -27,7 +27,7 @@
 
   /** Prochain vendredi (aujourd’hui inclus). */
   function nextFridayIsoDate(): string {
-    return addDaysIso(todayIso(), (5 - new Date().getDay() + 7) % 7);
+    return addDaysIso(todayIso(), (5 - parseIsoDate(todayIso()).getDay() + 7) % 7);
   }
 
   onMount(async () => {

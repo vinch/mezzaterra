@@ -1,6 +1,8 @@
 /**
  * Dates « calendrier » (colonnes `date` Postgres, sans fuseau) : on les parse en local
  * pour éviter qu'un `new Date("2026-10-16")` (UTC) ne recule d'un jour selon le fuseau.
+ * « Aujourd'hui » et l'heure de la soirée sont ceux de Bruxelles, sur le serveur (en UTC) comme dans le
+ * navigateur : sans cela, la page calculée par le serveur aurait une ou deux heures de retard.
  */
 
 export function parseIsoDate(iso: string): Date {
@@ -15,18 +17,33 @@ export function isoDateOnly(value: string | null | undefined): string {
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** « 2026-10-16 » : jour local de `d` (pas `toISOString`, qui passe en UTC). */
+/** « 2026-10-16 » d'une date « calendrier » construite en local (`parseIsoDate`) ; pour un instant : `brusselsClock`. */
 function toIsoDate(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
-/** « 2026-10-16 » : jour local d'un horodatage (`timestamptz`), pas le jour UTC de la chaîne. */
-export function localIsoDate(timestamp: string): string {
-  return toIsoDate(new Date(timestamp));
+const brusselsParts = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Brussels",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  hourCycle: "h23",
+});
+
+/** Jour (« 2026-10-16 ») et heure (0 à 23) à Bruxelles à l'instant `d`. */
+function brusselsClock(d: Date): { date: string; hour: number } {
+  const p = Object.fromEntries(brusselsParts.formatToParts(d).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
 }
 
-export function todayIso(): string {
-  return toIsoDate(new Date());
+/** « 2026-10-16 » : jour d'un horodatage (`timestamptz`) à Bruxelles, pas le jour UTC de la chaîne. */
+export function localIsoDate(timestamp: string): string {
+  return brusselsClock(new Date(timestamp)).date;
+}
+
+export function todayIso(now = new Date()): string {
+  return brusselsClock(now).date;
 }
 
 export function addDaysIso(iso: string, days: number): string {
@@ -70,8 +87,8 @@ export function formatTime(time: string | null | undefined): string {
 }
 
 /** Nombre de jours entre aujourd'hui et `iso` (négatif si passé). */
-export function daysUntil(iso: string): number {
-  const today = parseIsoDate(todayIso()).getTime();
+export function daysUntil(iso: string, now = new Date()): number {
+  const today = parseIsoDate(todayIso(now)).getTime();
   return Math.round((parseIsoDate(iso).getTime() - today) / 86_400_000);
 }
 
@@ -128,16 +145,16 @@ export function buildIcs(opts: {
   return lines.join("\r\n");
 }
 
-/** Heure (locale) jusqu'à laquelle une soirée de la veille est encore considérée « en direct ». */
+/** Heure (de Bruxelles) jusqu'à laquelle une soirée de la veille est encore considérée « en direct ». */
 export const LIVE_GRACE_HOUR = 6;
 
 /** Dégustation en cours : le jour même, ou la nuit suivante jusqu'à 6 h. */
 export function isLiveNow(iso: string, now = new Date()): boolean {
-  const d = daysUntil(iso);
-  return d === 0 || (d === -1 && now.getHours() < LIVE_GRACE_HOUR);
+  const d = daysUntil(iso, now);
+  return d === 0 || (d === -1 && brusselsClock(now).hour < LIVE_GRACE_HOUR);
 }
 
 /** Les produits d'une dégustation ne sont dévoilés sur le site qu'une fois la soirée terminée (après 6 h le lendemain). */
 export function productsRevealed(iso: string, now = new Date()): boolean {
-  return daysUntil(iso) < 0 && !isLiveNow(iso, now);
+  return daysUntil(iso, now) < 0 && !isLiveNow(iso, now);
 }
