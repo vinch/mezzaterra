@@ -60,7 +60,6 @@
     z-index: 40;
     background: color-mix(in srgb, var(--mz-paper) 88%, transparent);
     backdrop-filter: saturate(1.2) blur(10px);
-    -webkit-backdrop-filter: saturate(1.2) blur(10px);
     border-bottom: 1px solid var(--mz-line-soft);
   }
 

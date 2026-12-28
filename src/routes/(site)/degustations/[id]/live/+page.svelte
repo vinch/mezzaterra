@@ -753,7 +753,6 @@
     padding: 0.75rem 1rem;
     background: color-mix(in srgb, var(--mz-cave-bg) 82%, transparent);
     backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--mz-cave-line);
   }
 
@@ -1165,7 +1164,6 @@
     padding: 0.6rem 0.75rem calc(0.6rem + env(safe-area-inset-bottom));
     background: color-mix(in srgb, var(--mz-cave-bg) 88%, transparent);
     backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
     border-top: 1px solid var(--mz-cave-line);
   }
 
