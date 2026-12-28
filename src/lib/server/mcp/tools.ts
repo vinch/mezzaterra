@@ -58,16 +58,18 @@ function lotYear(lot: LotRow): number {
   return lot.year ?? lot.production_year;
 }
 
+/** « 2023 » ou « 23 », mais pas « 25 cl », « 0,25 L » ni « 12 bouteilles ». */
+const YEAR = /(?<![\d,.])(?:(?:19|20)\d\d|[1-9]\d)(?![\d,.]*\d|\s*(?:[€%]|(?:cl|ml|l|litres?|euros?|bt|bouteilles?|cartons?)\b))/gi;
+
 /**
- * Années demandées (« 2023 », ou « 23 » si un lot est de 2023) qu'aucun résultat n'a : fuzzySearch rend
- * alors les autres années du même vin, ce qu'il faut dire.
+ * Années demandées qu'aucun résultat n'a : fuzzySearch rend alors les autres années du même vin, ce
+ * qu'il faut dire.
  */
-function missingYears(query: string, found: LotRow[], lots: LotRow[]): number[] {
-  const has = (list: LotRow[], year: number) => list.some((l) => lotYear(l) === year);
-  return (query.match(/\b(19|20)?\d\d\b/g) ?? [])
-    .filter((n) => n.length === 4 || has(lots, 2000 + Number(n)))
+function missingYears(query: string, found: LotRow[]): number[] {
+  const thisYear = new Date().getFullYear();
+  return (query.match(YEAR) ?? [])
     .map((n) => (n.length === 4 ? Number(n) : 2000 + Number(n)))
-    .filter((year) => !has(found, year));
+    .filter((year) => year <= thisYear && !found.some((l) => lotYear(l) === year));
 }
 
 /** Au plus `max` résultats : « 15 lots sur 27 » quand la liste est coupée, pour que Claude fasse préciser (`hint`). */
@@ -213,7 +215,7 @@ export function createMezzaterraServer(db: Db, origin: string): McpServer {
       if (found.length) {
         const { items, heading } = shown(found, 15, "lot(s)", "l'année, le producteur ou le nom");
         const list = `${heading} pour « ${query} » :\n${lotList(items, stock)}`;
-        const missing = missingYears(query, found, lots);
+        const missing = missingYears(query, found);
         if (!missing.length) return text(list);
         /* L'année demandée existe peut-être parmi les lots « plus disponible », écartés plus haut. */
         const gone = fuzzySearch(lots, query, lotSearchText).filter((l) => isDiscontinued(l) && missing.includes(lotYear(l)));
