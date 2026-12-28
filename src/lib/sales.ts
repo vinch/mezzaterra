@@ -80,9 +80,26 @@ export function isPayableOnline(sale: { status: string | null; invoice_number: s
   return canTransition("sale", sale.status, "paid") && !sale.invoice_number && toNumber(sale.total_price) >= ONLINE_PAYMENT_MIN_EUR;
 }
 
-/** Mode de paiement encore modifiable : vente pas encore payée (« En attente » ou « Livrée »), comme set_sale_payment_method en base. */
-export function canChangePaymentMethod(status: string | null | undefined): boolean {
-  return canTransition("sale", status, "paid");
+/**
+ * Mode de paiement encore modifiable : vente pas encore payée (« En attente » ou « Livrée »), donc sans
+ * facture numérotée (une vente payée puis livrée la garde), comme set_sale_payment_method en base.
+ */
+export function canChangePaymentMethod(sale: { status: string | null; invoice_number: string | null }): boolean {
+  return canTransition("sale", sale.status, "paid") && !sale.invoice_number;
+}
+
+/**
+ * Alerte au passage à « Payée » ou « Clôturée » d'une vente datée d'une autre année que `today` : le
+ * numéro de facture suit l'année de la vente (assign_invoice_number). `null` si l'année est la bonne.
+ */
+export function saleYearWarning(sale: { date: string; invoice_number: string | null }, today: string): string | null {
+  const year = sale.date.slice(0, 4);
+  if (year === today.slice(0, 4)) return null;
+  return `Attention : cette vente est datée de ${year}, pas de ${today.slice(0, 4)}. ${
+    sale.invoice_number
+      ? `Sa facture porte déjà le numéro ${sale.invoice_number}.`
+      : `Sa facture prendra un numéro de ${year}, définitif : vérifiez d’abord la date.`
+  }`;
 }
 
 export function paymentMethodLabel(value: string | null | undefined): string {

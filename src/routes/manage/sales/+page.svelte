@@ -317,7 +317,7 @@
 
   /**
    * Mode de paiement changé depuis le détail, tant que la vente n'est pas payée (« En attente » ou
-   * « Livrée ») : set_sale_payment_method refuse une vente payée ou clôturée.
+   * « Livrée ») : set_sale_payment_method refuse une vente payée, clôturée ou déjà facturée.
    */
   async function changePaymentMethod(select: HTMLSelectElement) {
     const sale = detailsSale;
@@ -1291,7 +1291,7 @@
         </dd>
       </div>
       <div><dt>Facture</dt><dd>{detailsSale.invoice_number || "—"}</dd></div>
-      {#if canChangePaymentMethod(detailsSale.status)}
+      {#if canChangePaymentMethod(detailsSale)}
         <div>
           <dt><label for="details-payment">Mode de paiement</label></dt>
           <dd>
