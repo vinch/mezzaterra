@@ -328,6 +328,8 @@ select:disabled {
 
 /* Tableaux (DataTable) */
 .ui-table-wrap {
+  /* Retient les en-têtes masqués (.sr-only, en position absolue) : ils élargissaient la page du téléphone. */
+  position: relative;
   overflow-x: auto;
   background: var(--card);
   border: 1px solid var(--border);
