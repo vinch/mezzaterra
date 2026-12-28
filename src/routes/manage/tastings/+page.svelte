@@ -94,6 +94,8 @@
   let initialEntries = new Map<string, ModalCustomerEntry>();
   let selectedLotId = $state("");
   let selectedCustomerId = $state("");
+  /** Enregistrement refusé : produit ou client (son id) choisi mais pas ajouté. */
+  let notAdded = $state("");
   let saving = $state(false);
   let cardsBusyId = $state("");
   /** Participants d'une dégustation, en lecture seule depuis la liste (`entries` nul pendant le chargement). */
@@ -174,7 +176,7 @@
         sale ( total_price, status )
       `,
       )
-      .eq("tasting_registration.status", "confirmed")
+      .neq("tasting_registration.status", "cancelled")
       .order("date", { ascending: false });
 
     if (fetchError) {
@@ -272,6 +274,7 @@
     initialEntries = new Map();
     selectedLotId = "";
     selectedCustomerId = "";
+    notAdded = "";
   }
 
   const formLoad = latestOnly((e) => (error = errorMessage(e)));
@@ -380,6 +383,9 @@
       error = "La date est obligatoire.";
       return;
     }
+    /* Choisi mais pas « Ajouté » : il serait perdu sans rien dire. Le message s'affiche à côté du champ. */
+    notAdded = selectedLotId || selectedCustomerId;
+    if (notAdded) return;
 
     saving = true;
     error = "";
@@ -455,6 +461,12 @@
     return seatsTaken(t.tasting_customer ?? [], t.tasting_registration ?? []);
   }
 
+  /** Réservations en liste d'attente d'une dégustation à venir : à confirmer ou à retirer dans Piloter. */
+  function waitlistCount(t: TastingRow): number {
+    if (isoDateOnly(t.date) < todayIso()) return 0;
+    return (t.tasting_registration ?? []).filter((r) => r.status === "waitlist").length;
+  }
+
   function rowItems(tasting: TastingRow): MenuItem[] {
     return [
       { label: "Modifier", icon: IconPencil, onSelect: () => openEditModal(tasting) },
@@ -464,6 +476,9 @@
       { label: "Supprimer…", icon: IconTrash, danger: true, separator: true, onSelect: () => askDelete(tasting) },
     ];
   }
+
+  /** Le formulaire défile : l'avertissement est amené sous les yeux. */
+  const reveal = (node: HTMLElement) => node.scrollIntoView({ block: "nearest" });
 
   let deleteTarget = $state<TastingRow | null>(null);
   let confirmOpen = $state(false);
@@ -510,6 +525,7 @@
       <tbody>
         {#each sortedTastings as tasting (tasting.id)}
           {const count = $derived(participantPlaces(tasting))}
+          {const waiting = $derived(waitlistCount(tasting))}
           <tr>
             <td>{formatDate(tasting.date)}</td>
             <td>
@@ -523,6 +539,9 @@
                 <Button size="sm" variant="ghost" title="Voir les participants" ariaLabel="Voir les participants ({placesLabel(count)})" onclick={() => showParticipants(tasting)}>{count}</Button>
               {:else}
                 0
+              {/if}
+              {#if waiting}
+                <a class="waiting" href="/manage/tastings/{tasting.id}/live#registrations">{waiting} en attente</a>
               {/if}
             </td>
             <td class="num">
@@ -637,6 +656,9 @@
         />
         <Button disabled={!selectedLotId} onclick={addLotToTasting}><IconPlus size={16} strokeWidth={1.75} /> Ajouter</Button>
       </div>
+      {#if notAdded && notAdded === selectedLotId}
+        <div class="error-message" role="alert" {@attach reveal}>Ce produit n’est pas encore dans la liste : cliquez sur « Ajouter », ou videz le champ.</div>
+      {/if}
     </section>
 
     <section class="block" aria-labelledby="tasting-customers-label">
@@ -676,6 +698,9 @@
         />
         <Button disabled={!selectedCustomerId} onclick={addCustomerToTasting}><IconPlus size={16} strokeWidth={1.75} /> Ajouter</Button>
       </div>
+      {#if notAdded && notAdded === selectedCustomerId}
+        <div class="error-message" role="alert" {@attach reveal}>Ce client n’est pas encore dans la liste : cliquez sur « Ajouter », ou videz le champ.</div>
+      {/if}
     </section>
   </form>
   {#snippet footer()}
@@ -717,6 +742,13 @@
     font-size: 11px;
     font-weight: 500;
     vertical-align: middle;
+  }
+
+  .waiting {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
   }
 
   .tasting-form {

@@ -4,6 +4,7 @@
   import { errorMessage, rowAction } from "#lib/async.ts";
   import { fetchAllRows, supabase } from "#lib/supabase.ts";
   import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import WishStockConfirm from "#lib/components/manage/WishStockConfirm.svelte";
   import Button from "#lib/ui/Button.svelte";
   import Card from "#lib/ui/Card.svelte";
   import EmptyState from "#lib/ui/EmptyState.svelte";
@@ -17,6 +18,7 @@
     setContactStatus,
     setWishStatus,
     wishItems,
+    wishLineTotal,
     wishTotal,
     type ContactMessage,
     type WishRequest,
@@ -118,10 +120,21 @@
         await setContactStatus(id, status === "new" ? "new" : "done");
         messages = messages.map((m) => (m.id === id ? { ...m, status } : m));
       } else {
-        await setWishStatus(id, status);
+        await setWishStatus(id, status === "new" ? "new" : "dismissed").catch(async (e) => {
+          await loadRequests();
+          throw e;
+        });
         wishes = wishes.map((w) => (w.id === id ? { ...w, status } : w));
       }
     });
+  }
+
+  let stockConfirm: WishStockConfirm;
+
+  async function createSale(w: WishRequest) {
+    if (!(await stockConfirm.confirm(w))) return;
+    /* Liste relue aussi en cas d'échec : la demande a pu être traitée ailleurs. */
+    await createSaleFromWish(w, tastingName(w.tasting_id)).finally(loadRequests);
   }
 
   const run = rowAction({ busy, error: (m) => (error = m), after: refreshCounts });
@@ -188,7 +201,7 @@
                     <li>
                       <span class="qty">{it.quantity} ×</span>
                       <span>{lotLabel(lots.get(it.lot_id))}</span>
-                      <span class="num">{formatEUR(it.quantity * (prices.get(it.lot_id) ?? 0))}</span>
+                      <span class="num">{formatEUR(wishLineTotal(it, prices))}</span>
                     </li>
                   {/each}
                   <li class="total">
@@ -200,11 +213,11 @@
                 {#if w.message}<p class="message">« {w.message} »</p>{/if}
                 <footer>
                   {#if w.status === "new"}
-                    <Button size="sm" disabled={busy.has(w.id)} onclick={() => run(w.id, () => createSaleFromWish(w, prices, tastingName(w.tasting_id)).then(loadRequests))}>
+                    <Button size="sm" disabled={busy.has(w.id)} onclick={() => run(w.id, () => createSale(w))}>
                       {busy.has(w.id) ? "…" : "Créer la vente (en attente)"}
                     </Button>
                     <Button size="sm" variant="ghost" disabled={busy.has(w.id)} onclick={() => setStatus(item, "dismissed")}>Ignorer</Button>
-                  {:else if w.status === "done"}
+                  {:else if w.status === "done" || w.sale_id}
                     <Button size="sm" href="/manage/sales">Voir les ventes</Button>
                     <span class="t-caption">Vente créée, client retrouvé ou créé (email, téléphone).</span>
                   {:else}
@@ -220,6 +233,8 @@
     {/if}
   {/if}
 </ManagePageShell>
+
+<WishStockConfirm bind:this={stockConfirm} />
 
 <style>
   .filters {

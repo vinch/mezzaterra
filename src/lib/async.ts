@@ -53,3 +53,13 @@ export function latestOnly(onError: (e: unknown) => void) {
     },
   };
 }
+
+/**
+ * Abandonne une requête restée sans réponse : sur un mauvais wifi, elle bloquerait les suivantes.
+ * (`AbortSignal.timeout` manque aux vieux téléphones.)
+ */
+export function timeoutSignal(ms: number): AbortSignal {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
