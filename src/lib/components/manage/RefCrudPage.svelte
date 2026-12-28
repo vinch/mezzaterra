@@ -256,8 +256,8 @@
         {#each sortedRows as row (row.id)}
           <tr>
             {#each columns as col, i}
-              {@const text = cell(col, row)}
-              {@const href = col.href?.(row)}
+              {const text = $derived(cell(col, row))}
+              {const href = $derived(col.href?.(row))}
               <td title={col.truncate ? col.value(row) ?? "" : undefined}>
                 {#if i === 0 && rowHref}
                   <a class="row-link" href={rowHref(row)}>{text}</a>
@@ -284,7 +284,7 @@
   {/if}
   <form id={formId} class="form-grid" onsubmit={preventDefault(submit)}>
     {#each formFields as f (f.key)}
-      {@const id = `${table}-${f.key}`}
+      {const id = $derived(`${table}-${f.key}`)}
       {#if f.type === "checkbox"}
         <!-- Valeur gardée en texte comme les autres champs : « true » ou non. -->
         <div class="form-group full-width">
@@ -300,7 +300,7 @@
           {#if f.help}<small id="{id}-help" class="t-caption">{f.help}</small>{/if}
         </div>
       {:else}
-      <div class="form-group" class:full-width={f.full || f.type === "textarea"}>
+      <div class={["form-group", { "full-width": f.full || f.type === "textarea" }]}>
         <Field {id} label={f.label} required={f.required} help={f.help ?? ""} >
           {#snippet children({ describedby })}
                     {#if f.type === "select"}

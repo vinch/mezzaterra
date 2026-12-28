@@ -169,7 +169,7 @@
 </div>
 
 {#if open && inputEl}
-  <ul id={listId} class="ui-listbox" role="listbox" use:dropdown={inputEl}>
+  <ul id={listId} class="ui-listbox" role="listbox" {@attach dropdown(inputEl)}>
     {#if filtered.length === 0}
       <li class="ui-listbox-empty" role="presentation">{emptyText}</li>
     {/if}
@@ -179,10 +179,7 @@
         role="option"
         aria-selected={value === opt.id}
         aria-disabled={opt.disabled ? "true" : undefined}
-        class="ui-listbox-opt"
-        class:active={i === active}
-        class:selected={value === opt.id}
-        class:disabled={opt.disabled}
+        class={["ui-listbox-opt", { active: i === active, selected: value === opt.id, disabled: opt.disabled }]}
         onmousedown={preventDefault(() => choose(opt))}
         onmouseenter={() => (active = i)}
       >

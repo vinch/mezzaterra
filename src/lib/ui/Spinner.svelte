@@ -9,7 +9,7 @@
   let { size = 28, inline = false }: Props = $props();
 </script>
 
-<div class="spinner" class:inline role="status">
+<div class={["spinner", { inline }]} role="status">
   <span class="wheel" style:width="{size}px" style:height="{size}px" aria-hidden="true"></span>
   <span class="sr-only">Chargement…</span>
 </div>

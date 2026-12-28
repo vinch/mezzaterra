@@ -380,7 +380,7 @@
           </div>
           <ul class="legend">
             {#each robeOrder as r}
-              <li class:muted={!robeQty[r]}>
+              <li class={{ muted: !robeQty[r] }}>
                 <StyleDot robe={r} />
                 <strong>{styleByKey(r).label}</strong>
                 {Math.round((robeQty[r] / totalBottles) * 100)} %
@@ -415,7 +415,7 @@
                   <StyleDot type={sg.lot.product?.product_type} />
                   <span class="list-main">
                     <span><strong>{lotShortLabel(sg.lot)}</strong><span class="t-muted">&nbsp;· {sg.lot.product?.producer?.name ?? ""}</span></span>
-                    <span class="t-caption" class:t-warn={(stock?.get(sg.lot.id) ?? 0) <= 3}>
+                    <span class={["t-caption", { "t-warn": (stock?.get(sg.lot.id) ?? 0) <= 3 }]}>
                       {sg.reason}{(stock?.get(sg.lot.id) ?? 0) <= 3 ? ` · plus que ${stock?.get(sg.lot.id)} bt.` : ""}
                     </span>
                   </span>
@@ -511,7 +511,7 @@
                     {#each s.sale_item || [] as it, i}
                       {#if i > 0}<span class="t-muted">&nbsp;· </span>{/if}
                       {#if it.lot_id}
-                        {@const v = lotById.get(it.lot_id)}
+                        {const v = $derived(lotById.get(it.lot_id))}
                         <span class="item"><StyleDot type={v?.product?.product_type} /> {it.quantity} × {lotShortLabel(v)}<span class="t-muted">&nbsp;· {v?.product?.producer?.name ?? ""}</span></span>
                       {:else}
                         <span class="item">{it.quantity} × {it.note || "Dégustation"}</span>

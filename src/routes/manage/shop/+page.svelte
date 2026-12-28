@@ -245,7 +245,7 @@
               </thead>
               <tbody>
                 {#each sortedOrders as o (o.id)}
-                  {@const st = status(o)}
+                  {const st = $derived(status(o))}
                   <tr>
                     <td>{formatDate(o.created_at)}</td>
                     <td>{o.first_name} {o.last_name}{#if o.preview}<span class="t-muted"> · aperçu</span>{/if}</td>

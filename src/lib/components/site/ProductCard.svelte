@@ -48,8 +48,7 @@
   this={href ? "a" : "button"}
   {href}
   type={href ? undefined : "button"}
-  class="product-card"
-  class:sold-out={soldOut}
+  class={["product-card", { "sold-out": soldOut }]}
   style="--robe: {style.color}; --robe-light: {style.light};"
   onclick={() => !href && onopen?.(lot)}
   role={href ? undefined : "button"}

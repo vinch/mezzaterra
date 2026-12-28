@@ -86,7 +86,7 @@
           <small>{option.producer}{option.added ? " · déjà ajouté" : ""}</small>
         </span>
         {#if getAvailableStock}
-          <span class="opt-stock" class:low={option.stock != null && option.stock <= 3}>{option.stock ?? "—"} bt.</span>
+          <span class={["opt-stock", { low: option.stock != null && option.stock <= 3 }]}>{option.stock ?? "—"} bt.</span>
           <span class="opt-price">{option.price != null ? formatEUR(option.price) : ""}</span>
         {/if}
       {/if}

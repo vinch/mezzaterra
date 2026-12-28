@@ -248,8 +248,7 @@
               <button
                 type="button"
                 id="pal-{item.id}"
-                class="row"
-                class:active={index === active}
+                class={["row", { active: index === active }]}
                 role="option"
                 aria-selected={index === active}
                 onmouseenter={() => (active = index)}

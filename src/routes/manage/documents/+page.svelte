@@ -276,7 +276,7 @@
           </thead>
           <tbody>
             {#each sortedVisible as r (r.id)}
-              <tr class:row-selected={isSelected(r.id)}>
+              <tr class={{ "row-selected": isSelected(r.id) }}>
                 <td class="col-check">
                   <input
                     type="checkbox"

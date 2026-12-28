@@ -70,13 +70,13 @@
         >
           <IconLayers size={18} strokeWidth={1.75} aria-hidden="true" />
           <span class="nav-label">{section.collapsible}</span>
-          <span class="chev" class:open={expanded[section.collapsible]}><IconChevronDown size={16} strokeWidth={1.75} /></span>
+          <span class={["chev", { open: expanded[section.collapsible] }]}><IconChevronDown size={16} strokeWidth={1.75} /></span>
         </button>
         {#if expanded[section.collapsible]}
           <ul id="nav-{section.collapsible}" class="nav-list sub">
             {#each section.links as link}
               <li>
-                <a href={link.href} class="nav-item" class:active={isActiveLink(link.href, path)} aria-current={isActiveLink(link.href, path) ? "page" : undefined}>
+                <a href={link.href} class={["nav-item", { active: isActiveLink(link.href, path) }]} aria-current={isActiveLink(link.href, path) ? "page" : undefined}>
                   <link.icon size={18} strokeWidth={1.75} aria-hidden="true" />
                   <span class="nav-label">{link.label}</span>
                 </a>
@@ -89,7 +89,7 @@
         <ul class="nav-list">
           {#each section.links as link}
             <li>
-              <a href={link.href} class="nav-item" class:active={isActiveLink(link.href, path)} aria-current={isActiveLink(link.href, path) ? "page" : undefined}>
+              <a href={link.href} class={["nav-item", { active: isActiveLink(link.href, path) }]} aria-current={isActiveLink(link.href, path) ? "page" : undefined}>
                 <link.icon size={18} strokeWidth={1.75} aria-hidden="true" />
                 <span class="nav-label">{link.label}</span>
                 {#if link.count}

@@ -125,7 +125,7 @@
           {#if stock}
             <div>
               <dt>Disponibilité</dt>
-              <dd class="mz-facts-text stock" class:out={!stock.in_stock} class:low={stock.low_stock}>
+              <dd class={["mz-facts-text stock", { out: !stock.in_stock, low: stock.low_stock }]}>
                 {!stock.in_stock ? "Épuisé" : stock.low_stock ? "Dernières bouteilles" : "En stock"}
               </dd>
             </div>
@@ -136,8 +136,7 @@
           <nav class="formats" aria-label="Contenants">
             {#each data.formats as f (f.id)}
               <a
-                class="mz-chip format"
-                class:on={f.id === v.id}
+                class={["mz-chip format", { on: f.id === v.id }]}
                 href="/{kind.slug}/{f.id}"
                 aria-current={f.id === v.id ? "page" : undefined}
                 data-sveltekit-reset="false"

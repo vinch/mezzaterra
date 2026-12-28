@@ -36,9 +36,7 @@
   {#each links as link}
     <a
       href={link.href}
-      class="nav-link"
-      class:home={link.href === "/"}
-      class:active={[link.href, ...(link.also || [])].some((h) => path === h || path.startsWith(h + "/"))}
+      class={["nav-link", { home: link.href === "/", active: [link.href, ...(link.also || [])].some((h) => path === h || path.startsWith(h + "/")) }]}
       aria-current={path === link.href ? "page" : undefined}>{link.label}</a
     >
   {/each}

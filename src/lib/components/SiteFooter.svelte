@@ -8,8 +8,7 @@
 <footer class="site-footer">
   <a
     href="/contact"
-    class="footer-link"
-    class:active={onContact}
+    class={["footer-link", { active: onContact }]}
     aria-current={onContact ? "page" : undefined}
   >
     <IconMail class="footer-icon" strokeWidth={1.8} aria-hidden="true" />

@@ -81,7 +81,7 @@
   <section class="hero">
     <div class="mz-container hero-inner mz-rise">
       <a href="/degustations" class="mz-back">← Toutes les dégustations</a>
-      <span class="mz-eyebrow status" class:live={isLive}>
+      <span class={["mz-eyebrow status", { live: isLive }]}>
         {#if isLive}<span class="pulse" aria-hidden="true"></span>{/if}
         {statusLabel}
       </span>

@@ -130,7 +130,7 @@
     <div class="layout">
       <section class="mz-card lines" aria-label="Articles">
         {#each lines as line (line.id)}
-          {@const stock = availability?.(line.id)}
+          {const stock = $derived(availability?.(line.id))}
           <div class="line">
             <a class="thumb" href={lotHref(line.lot)} tabindex="-1" aria-hidden="true">
               <ProductBottle src={line.lot.image_url} style={productStyle(line.lot.product?.product_type)} height="4.75rem" />

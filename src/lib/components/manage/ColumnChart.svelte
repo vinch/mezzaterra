@@ -69,11 +69,10 @@
     {/each}
 
     {#each data as d, i (d.key)}
-      {@const cx = PAD_LEFT + band * i + band / 2}
-      {@const top = y(d.value)}
+      {const cx = $derived(PAD_LEFT + band * i + band / 2)}
+      {const top = $derived(y(d.value))}
       <g
-        class="col"
-        class:dim={hover != null && hover !== i}
+        class={["col", { dim: hover != null && hover !== i }]}
         onmouseenter={() => (hover = i)}
         onmouseleave={() => (hover = null)}
         role="presentation"
@@ -93,7 +92,7 @@
   </svg>
 
   {#if hover != null && data[hover]}
-    {@const d = data[hover]}
+    {const d = $derived(data[hover])}
     <div
       class="tooltip"
       style="left: {Math.min(Math.max(PAD_LEFT + band * hover + band / 2, 60), width - 60)}px; top: {Math.max(0, y(d.value) - 44)}px"

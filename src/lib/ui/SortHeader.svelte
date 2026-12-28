@@ -28,15 +28,15 @@
 </script>
 
 {#snippet sortButton(key: K, text: string)}
-  {@const on = sort.key === key}
-  {@const Icon = !on ? IconArrowUpDown : sort.dir === "asc" ? IconArrowUp : IconArrowDown}
-  <button type="button" class="ui-sort" class:on aria-pressed={also ? on : undefined} onclick={() => toggle(key)}>
+  {const on = $derived(sort.key === key)}
+  {const Icon = $derived(!on ? IconArrowUpDown : sort.dir === "asc" ? IconArrowUp : IconArrowDown)}
+  <button type="button" class={["ui-sort", { on }]} aria-pressed={also ? on : undefined} onclick={() => toggle(key)}>
     {text}
     <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
   </button>
 {/snippet}
 
-<th scope="col" class:num aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+<th scope="col" class={{ num }} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
   {@render sortButton(column, label)}
   {#if also}<span class="ui-sort-sep" aria-hidden="true">·</span>{@render sortButton(also.column, also.label)}{/if}
 </th>

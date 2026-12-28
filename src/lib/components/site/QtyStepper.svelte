@@ -15,7 +15,7 @@
   let { value, onchange, size = "md", tone = "cave", max = Infinity, disabled = false }: Props = $props();
 </script>
 
-<div class="stepper" class:small={size === "sm"} class:paper={tone === "paper"} role="group" aria-label="Nombre de bouteilles">
+<div class={["stepper", { small: size === "sm", paper: tone === "paper" }]} role="group" aria-label="Nombre de bouteilles">
   <button type="button" onclick={() => onchange(value - 1)} disabled={disabled || value <= 0} aria-label={value === 1 ? "Retirer" : "Une bouteille de moins"}>−</button>
   <output aria-live="polite">{value}</output>
   <button type="button" onclick={() => onchange(value + 1)} disabled={disabled || value >= max} aria-label="Une bouteille de plus">+</button>

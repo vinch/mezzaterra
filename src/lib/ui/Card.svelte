@@ -20,7 +20,7 @@
   }: Props = $props();
 </script>
 
-<section class="card" class:padded {id} aria-labelledby={title && id ? `${id}-title` : undefined}>
+<section class={["card", { padded }]} {id} aria-labelledby={title && id ? `${id}-title` : undefined}>
   {#if title || actions}
     <header class="card-head">
       <div>

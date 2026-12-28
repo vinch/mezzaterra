@@ -246,7 +246,7 @@
     <button class="denied-logout" onclick={handleLogout}>Se déconnecter</button>
   </div>
 {:else if $userStore}
-  <div class="app admin-layout" class:more-open={moreOpen} class:immersive>
+  <div class={["app admin-layout", { "more-open": moreOpen, immersive }]}>
     <div class="sidebar-slot">
       <Sidebar
         {sections}
@@ -281,8 +281,7 @@
       {#each tabs as tab}
         <a
           href={tab.href}
-          class="tab"
-          class:active={isActiveLink(tab.href, page.url.pathname) && !moreOpen}
+          class={["tab", { active: isActiveLink(tab.href, page.url.pathname) && !moreOpen }]}
           aria-current={isActiveLink(tab.href, page.url.pathname) ? "page" : undefined}
         >
           <span class="tab-icon">
@@ -294,8 +293,7 @@
       {/each}
       <button
         type="button"
-        class="tab"
-        class:active={moreOpen}
+        class={["tab", { active: moreOpen }]}
         aria-expanded={moreOpen}
         aria-controls="manage-sidebar"
         onclick={() => (moreOpen = !moreOpen)}

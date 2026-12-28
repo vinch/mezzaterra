@@ -26,8 +26,7 @@
 </script>
 
 <div
-  class="stars"
-  class:readonly
+  class={["stars", { readonly }]}
   style="--size: {size}"
   role={readonly ? "img" : "radiogroup"}
   aria-label={readonly ? `${label} : ${value ?? 0} sur 5` : label}
@@ -35,12 +34,11 @@
 >
   {#each [1, 2, 3, 4, 5] as n}
     {#if readonly}
-      <span class="star" class:on={n <= shown} aria-hidden="true">★</span>
+      <span class={["star", { on: n <= shown }]} aria-hidden="true">★</span>
     {:else}
       <button
         type="button"
-        class="star"
-        class:on={n <= shown}
+        class={["star", { on: n <= shown }]}
         role="radio"
         aria-checked={value === n}
         aria-label="{n} étoile{n > 1 ? 's' : ''}"

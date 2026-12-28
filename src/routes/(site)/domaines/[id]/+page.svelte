@@ -82,7 +82,7 @@
 </svelte:head>
 
 <section class="hero">
-  <div class="mz-container hero-grid" class:no-map={!onMainMap(producer) && !mapEmbed}>
+  <div class={["mz-container hero-grid", { "no-map": !onMainMap(producer) && !mapEmbed }]}>
     <div class="hero-text mz-rise">
       <a href="/vins" class="mz-back">← Toute la cave</a>
       <h1 class="mz-display mz-h1">{producer.name}</h1>
