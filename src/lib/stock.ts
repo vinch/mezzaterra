@@ -26,6 +26,11 @@ export function signedQuantity(value: string, quantity: number): number {
   return stockReason(value)?.type === "in" ? Math.abs(quantity) : -Math.abs(quantity);
 }
 
+/** « 1 réservée », « 4 réservées » : en cave mais déjà promises (ventes en attente, commandes en ligne). */
+export function reservedLabel(n: number): string {
+  return `${n} réservée${n > 1 ? "s" : ""}`;
+}
+
 /** « 1 bouteille », « 3 bouteilles » (un stock négatif garde son signe). */
 export function bottlesLabel(n: number): string {
   return `${n} bouteille${Math.abs(n) > 1 ? "s" : ""}`;

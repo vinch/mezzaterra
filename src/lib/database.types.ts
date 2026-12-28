@@ -560,6 +560,7 @@ export type Database = {
       }
       payment: {
         Row: {
+          alerted_at: string | null
           amount: number
           created_at: string
           date: string
@@ -570,6 +571,7 @@ export type Database = {
           sale_id: string
         }
         Insert: {
+          alerted_at?: string | null
           amount: number
           created_at?: string
           date: string
@@ -580,6 +582,7 @@ export type Database = {
           sale_id: string
         }
         Update: {
+          alerted_at?: string | null
           amount?: number
           created_at?: string
           date?: string
@@ -1385,6 +1388,7 @@ export type Database = {
       web_order: {
         Row: {
           address_line_1: string | null
+          attempt_id: string | null
           city: string | null
           created_at: string
           delivery_fee: number
@@ -1406,6 +1410,7 @@ export type Database = {
         }
         Insert: {
           address_line_1?: string | null
+          attempt_id?: string | null
           city?: string | null
           created_at?: string
           delivery_fee?: number
@@ -1427,6 +1432,7 @@ export type Database = {
         }
         Update: {
           address_line_1?: string | null
+          attempt_id?: string | null
           city?: string | null
           created_at?: string
           delivery_fee?: number
@@ -1553,6 +1559,10 @@ export type Database = {
           p_phone: string
         }
         Returns: string
+      }
+      admin_lot_reservations: {
+        Args: { p_except_sale?: string }
+        Returns: { lot_id: string; quantity: number }[]
       }
       assert_admin: { Args: never; Returns: undefined }
       assign_invoice_number: { Args: { p_sale_id: string }; Returns: string }

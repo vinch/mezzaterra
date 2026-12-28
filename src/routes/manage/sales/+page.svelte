@@ -57,7 +57,8 @@
     saleTotal,
     salesLabel,
   } from "#lib/sales.ts";
-  import { fetchCustomers, fetchLineItems, fetchPickerLots, fetchStockMap } from "#lib/manageData.ts";
+  import { fetchCustomers, fetchLineItems, fetchPickerLots, fetchReservedMap, fetchStockMap } from "#lib/manageData.ts";
+  import { reservedLabel } from "#lib/stock.ts";
   import { errorMessage, latestOnly } from "#lib/async.ts";
   import { refreshAll } from "$app/navigation";
   import LotAutocomplete from "#lib/components/manage/LotAutocomplete.svelte";
@@ -133,7 +134,7 @@
       await Promise.all([
         fetchCustomers().then((c) => (customers = c)),
         loadTastings(),
-        formLoad.run(fetchLotsWithStock).then((v) => v && (lots = v)),
+        formLoad.run(() => fetchLotsWithStock()).then((v) => v && (lots = v)),
       ]);
     } catch (e) {
       error = errorMessage(e);
@@ -158,8 +159,11 @@
   });
 
   function getProductDisplayNameWithStock(lot: any, availableStock: number | null) {
-    return `${lotProductLabel(lot)} - Stock : ${availableStock ?? "indisponible"}`;
+    return `${lotProductLabel(lot)} - Stock : ${availableStock ?? "indisponible"}${reservedNote(lot)}`;
   }
+
+  /** « (4 réservées) » : pourquoi le stock proposé est plus bas que celui de la page Stock. */
+  const reservedNote = (lot: any) => (lot?.reserved ? ` (${reservedLabel(lot.reserved)})` : "");
 
   /** Bouteilles encore ajoutables ; null si le stock est illisible (rien d'ajoutable). */
   function getAvailableStock(lotId: string): number | null {
@@ -187,19 +191,25 @@
   }
 
   /**
-   * Lots du sélecteur avec leur stock, relu à chaque ouverture du formulaire (le
-   * catalogue n'est lu qu'une fois). Stock illisible : `stock` vaut null ; on ne peut plus
+   * Lots du sélecteur avec leur stock disponible : en cave, moins les réservations (sauf celles de
+   * `saleId`, la vente modifiée). Relu à chaque ouverture du formulaire (le catalogue n'est lu
+   * qu'une fois). Stock illisible : `stock` vaut null ; on ne peut plus
    * ajouter de bouteilles ni en augmenter, mais une vente reste modifiable (paiement…).
    */
-  async function fetchLotsWithStock(): Promise<any[]> {
-    const [list, stock] = await Promise.all([
+  async function fetchLotsWithStock(saleId?: string): Promise<any[]> {
+    const [list, counts] = await Promise.all([
       lots.length ? lots : fetchPickerLots(),
-      fetchStockMap().catch((e) => {
+      Promise.all([fetchStockMap(), fetchReservedMap(saleId)]).catch((e) => {
         console.error(e);
         return null;
       }),
     ]);
-    return list.map((v) => ({ ...v, stock: stock ? (stock.get(v.id) ?? 0) : null }));
+    if (!counts) return list.map((v) => ({ ...v, stock: null, reserved: 0 }));
+    const [stock, held] = counts;
+    return list.map((v) => {
+      const reserved = held.get(v.id) ?? 0;
+      return { ...v, stock: Math.max(0, (stock.get(v.id) ?? 0) - reserved), reserved };
+    });
   }
   const hasUnknownStock = (list: any[]) => list.some((v) => v.stock == null);
 
@@ -215,7 +225,7 @@
   async function openCreateModal() {
     error = "";
     /* Stock relu : des ventes ont pu être payées depuis l'ouverture de la page. */
-    const fresh = await formLoad.run(fetchLotsWithStock);
+    const fresh = await formLoad.run(() => fetchLotsWithStock());
     if (!fresh) return;
     lots = fresh;
     showCreateForm();
@@ -224,7 +234,7 @@
   async function openEditModal(sale: any) {
     error = "";
     /* Stock relu : il a pu bouger depuis l'ouverture de la page. */
-    const loaded = await formLoad.run(() => Promise.all([fetchLotsWithStock(), loadSaleItems(sale.id)]));
+    const loaded = await formLoad.run(() => Promise.all([fetchLotsWithStock(sale.id), loadSaleItems(sale.id)]));
     if (!loaded) return;
     const [fresh, items] = loaded;
 
@@ -402,7 +412,7 @@
         return;
       }
       if (quantity > availableStock) {
-        error = `Stock insuffisant. Stock disponible: ${availableStock}`;
+        error = `Stock insuffisant. Stock disponible: ${availableStock}${reservedNote(lotById.get(selectedLotId))}`;
         return;
       }
       lot = lots.find((v) => v.id === selectedLotId);
