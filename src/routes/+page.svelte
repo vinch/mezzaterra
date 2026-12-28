@@ -30,6 +30,12 @@
     feedback = message;
   }
 
+  /** Widget retiré : le prochain envoi en charge un neuf. Rien n'est dit tant que rien n'est envoyé. */
+  function captchaFailed(message: string) {
+    captchaOn = false;
+    if (status === "waiting") fail(message);
+  }
+
   function handleSubscribe() {
     if (status !== "idle") return;
     if (!email.trim()) return fail("Veuillez entrer un email.");
@@ -191,9 +197,9 @@
             bind:token={turnstileToken}
             action="newsletter"
             discreet
-            onloaderror={() => fail("La vérification anti-robot n’a pas pu se charger. Rechargez la page ou écrivez-nous.")}
+            onloaderror={() => captchaFailed("La vérification anti-robot n’a pas pu se charger. Rechargez la page ou écrivez-nous.")}
             ontoken={() => status === "waiting" && void subscribe()}
-            onfail={() => status === "waiting" && fail("La vérification anti-robot a échoué. Merci de réessayer.")}
+            onfail={() => captchaFailed("La vérification anti-robot a échoué. Merci de réessayer.")}
           />
         </div>
       {/if}

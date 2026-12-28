@@ -22,7 +22,12 @@
       const existing = document.querySelector<HTMLScriptElement>("script[data-turnstile]");
       const script = existing ?? document.createElement("script");
       script.addEventListener("load", () => resolve(), { once: true });
-      script.addEventListener("error", () => reject(), { once: true });
+      /* Balise en échec retirée : le prochain widget la recharge, au lieu d'attendre celle-ci pour rien. */
+      const failed = () => {
+        script.remove();
+        reject();
+      };
+      script.addEventListener("error", failed, { once: true });
       if (!existing) {
         script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
         script.async = true;
