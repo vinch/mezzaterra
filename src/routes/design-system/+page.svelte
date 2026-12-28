@@ -557,7 +557,7 @@
         <!-- ——— Superpositions ——— -->
         <section id="superpositions" class="ds-section">
           <h2 class="t-card-title">Modales et menus</h2>
-          <p class="t-muted"><code>Modal</code> : pied avec « Annuler » (ghost) à gauche du primary. <code>ConfirmDialog</code> pour toute suppression. <code>RowMenu</code> / <code>Menu</code> rendus dans <code>&lt;body&gt;</code>, navigables au clavier.</p>
+          <p class="t-muted"><code>Modal</code> : pied avec « Annuler » (ghost) à gauche du primary. Échap et la croix ferment toujours ; un clic sur le fond aussi, sauf si la modale contient un <code>&lt;form&gt;</code> (la saisie serait perdue) ou reçoit <code>closeOnBackdrop={"{false}"}</code>. <code>ConfirmDialog</code> pour toute suppression. <code>RowMenu</code> / <code>Menu</code> rendus dans <code>&lt;body&gt;</code>, navigables au clavier.</p>
           <div class="row">
             <Button onclick={() => (modalOpen = true)}>Ouvrir une modale</Button>
             <Button variant="danger" onclick={() => (confirmOpen = true)}>Supprimer…</Button>

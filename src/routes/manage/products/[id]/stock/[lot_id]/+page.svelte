@@ -123,6 +123,11 @@
     await loadStockMoves();
   }
 
+  /** Sortie créée par une vente payée ou livrée : la changer ici ne change pas la vente. */
+  const isSaleMove = (move: StockMove | null) => move?.reason === "sale_out";
+  const SALE_MOVE_WARNING =
+    "Cette sortie vient d’une vente payée ou livrée. La vente et sa facture ne changeront pas : le stock ne leur correspondra plus.";
+
   let deleteTarget = $state<StockMove | null>(null);
 
   async function deleteMove(move: StockMove) {
@@ -211,6 +216,7 @@
 <!-- Modal de création / édition -->
 <Modal open={formOpen} title={editingMove ? "Modifier le mouvement de stock" : "Nouveau mouvement de stock"} onclose={closeForm}>
   {#if error}<div class="error-message" role="alert">{error}</div>{/if}
+  {#if isSaleMove(editingMove)}<div class="warning-message">{SALE_MOVE_WARNING}</div>{/if}
   <form id="move-form" class="ui-grid-2" onsubmit={preventDefault(submitForm)}>
     <Field id="reason" label="Raison" required>
       <Select id="reason" bind:value={formData.reason} required>
@@ -244,7 +250,7 @@
 <ConfirmDialog
   open={!!deleteTarget}
   title="Supprimer ce mouvement ?"
-  message={deleteTarget ? `Le mouvement du ${formatDate(deleteTarget.date)} (${stockReasonLabel(deleteTarget.reason)}, ${Math.abs(deleteTarget.quantity)} bt.) sera supprimé et le stock recalculé.` : ""}
+  message={deleteTarget ? `Le mouvement du ${formatDate(deleteTarget.date)} (${stockReasonLabel(deleteTarget.reason)}, ${Math.abs(deleteTarget.quantity)} bt.) sera supprimé et le stock recalculé.${isSaleMove(deleteTarget) ? ` ${SALE_MOVE_WARNING}` : ""}` : ""}
   action={() => deleteMove(deleteTarget!)}
   oncancel={() => (deleteTarget = null)}
   ondone={() => (deleteTarget = null)}

@@ -41,10 +41,12 @@
   import { KIND_ICONS } from "#lib/ui/kindIcons.ts";
   import { fold, formatEUR } from "#lib/format.ts";
   import { promptReorder } from "#lib/reorder.ts";
-  import { isDiscontinued } from "#lib/products.ts";
+  import { isDiscontinued, lotYearLabel } from "#lib/products.ts";
   import { DEFAULT_KIND, kindCount, kindFromUrl, kindInfo, kindListHref, kindOf, kindTabItems, PRODUCT_KIND_OPTIONS, type ProductKind } from "#lib/productKinds.ts";
   import { fetchStockMap, fetchProductTypes } from "#lib/manageData.ts";
+  import { deleteErrorText } from "#lib/stock.ts";
   import { errorMessage } from "#lib/async.ts";
+  import { revealError } from "#lib/ui/revealError.ts";
 
   /** Produit de la liste, avec ses lots du plus ancien au plus récent (triés au chargement). */
   type ProductRow = Product & { lots: Lot[] };
@@ -56,6 +58,7 @@
   let loading = $state(true);
   let error = $state("");
   let showModal = $state(false);
+  let saving = $state(false);
   let editingProduct = $state<Product | null>(null);
 
   // Pairings modal state
@@ -144,12 +147,14 @@
   }
 
   function openCreateModal() {
+    error = "";
     editingProduct = null;
     resetForm();
     showModal = true;
   }
 
   function openEditModal(product: Product) {
+    error = "";
     editingProduct = product;
     formData = {
       kind: kindOf(product),
@@ -180,6 +185,17 @@
   }
 
   async function handleSubmit() {
+    if (saving) return;
+    saving = true;
+    try {
+      await saveProduct();
+    } finally {
+      saving = false;
+      revealError("product-form");
+    }
+  }
+
+  async function saveProduct() {
     if (!formData.producer_id || !formData.product_type_id) {
       error = `Domaine et ${formKind.typeLabel.toLowerCase()} sont obligatoires`;
       return;
@@ -203,6 +219,7 @@
       return;
     }
 
+    error = "";
     /* Montre le produit, même enregistré sous un autre type que l'onglet ouvert. */
     setTab(formData.kind);
     closeModal();
@@ -217,7 +234,7 @@
       .eq("id", id);
 
     if (deleteError) {
-      error = deleteError.message;
+      error = deleteErrorText(deleteError, kindInfo(deleteTarget).thisLabel);
       return;
     }
 
@@ -387,8 +404,14 @@
     }
   }
 
+  /**
+   * Retire les lots encore au catalogue (les autres gardent leur date de retrait), ou remet ceux du dernier
+   * retrait : un ancien millésime retiré avant ne revient pas avec eux.
+   */
   async function setRetired(product: ProductRow, retired: boolean) {
-    const ids = product.lots.map((v) => v.id);
+    const last = product.lots.map((v) => v.discontinued_at ?? "").sort().at(-1);
+    const changed = product.lots.filter((v) => (retired ? !isDiscontinued(v) : v.discontinued_at === last));
+    const ids = changed.map((v) => v.id);
     if (!ids.length) return;
     const { error: updateError } = await supabase
       .from("lot")
@@ -400,7 +423,9 @@
     }
     notice = retired
       ? `« ${productTitle(product)} » est marqué plus jamais disponible et n’apparaît plus sur le site.`
-      : `« ${productTitle(product)} » est de nouveau au catalogue.`;
+      : `« ${productTitle(product)} » est de nouveau au catalogue (${changed.map((v) => lotYearLabel(v, kindOf(product))).join(", ")}).${
+          changed.length < product.lots.length ? " Les retraits plus anciens restent : ils se remettent un par un depuis la fiche." : ""
+        }`;
     await loadProducts();
   }
 
@@ -688,6 +713,9 @@
 
 <Modal open={showModal} title={editingProduct ? formKind.editLabel : formKind.newLabel} onclose={closeModal}>
   <form id="product-form" class="product-form" onsubmit={preventDefault(handleSubmit)}>
+    {#if error}
+      <div class="error-message" role="alert">{error}</div>
+    {/if}
     <!-- Choisi à la création seulement : la base refuse de changer le type d'un produit qui a des millésimes ou des lots. -->
     <Field id="product-kind" label="Type de produit" required help={editingProduct ? "Ne change plus une fois le produit créé." : ""}>
       <Select
@@ -736,7 +764,7 @@
   </form>
   {#snippet footer()}
       <Button variant="ghost" onclick={closeModal}>Annuler</Button>
-      <Button variant="primary" onclick={handleSubmit}>{editingProduct ? "Enregistrer" : "Créer"}</Button>
+      <Button variant="primary" type="submit" form="product-form" disabled={saving}>{editingProduct ? "Enregistrer" : "Créer"}</Button>
   {/snippet}
 </Modal>
 
