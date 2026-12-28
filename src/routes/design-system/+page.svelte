@@ -557,7 +557,7 @@
         <!-- ——— Superpositions ——— -->
         <section id="superpositions" class="ds-section">
           <h2 class="t-card-title">Modales et menus</h2>
-          <p class="t-muted"><code>Modal</code> : pied avec « Annuler » (ghost) à gauche du primary. <code>ConfirmDialog</code> pour toute suppression. <code>RowMenu</code> / <code>Menu</code> rendus dans <code>&lt;body&gt;</code>, navigables au clavier.</p>
+          <p class="t-muted"><code>Modal</code> : pied avec « Annuler » (ghost) à gauche du primary. <code>ConfirmDialog</code> pour toute suppression ; <code>WishStockConfirm</code> (brique métier) pose la question avant de créer la vente d’un « J’en veux » quand le stock ne suffit pas. <code>RowMenu</code> / <code>Menu</code> rendus dans <code>&lt;body&gt;</code>, navigables au clavier.</p>
           <div class="row">
             <Button onclick={() => (modalOpen = true)}>Ouvrir une modale</Button>
             <Button variant="danger" onclick={() => (confirmOpen = true)}>Supprimer…</Button>

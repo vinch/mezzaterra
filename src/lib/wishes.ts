@@ -1,6 +1,9 @@
-import { NEW_ROW, supabase } from "./supabase";
+import { NEW_ROW, fetchAllRows, supabase } from "./supabase";
 import { todayIso } from "./dates";
-import { itemsSubtotal } from "./sales";
+import { fetchStockMap } from "./manageData";
+import { LOT_LABEL_SELECT, lotLabel } from "./products";
+import { itemsSubtotal, quantitiesByLot } from "./sales";
+import { bottlesLabel } from "./stock";
 
 /**
  * Demandes publiques dans la gestion : « J'en veux » transformés en ventes « En attente »,
@@ -32,9 +35,18 @@ export type WishRequest = {
   created_at: string;
 };
 
-/** Montant d'une demande (ou d'une pré-commande du mode dégustation) au prix catalogue. */
-export function wishTotal(w: { items: unknown }, prices: Map<string, number>): number {
-  return wishItems(w.items).reduce((s, i) => s + i.quantity * (prices.get(i.lot_id) ?? 0), 0);
+/** Montant d'une ligne de demande au prix catalogue ; null si le prix de vente manque. */
+export function wishLineTotal(item: WishItem, prices: Map<string, number>): number | null {
+  const price = prices.get(item.lot_id);
+  return price ? item.quantity * price : null;
+}
+
+/** Montant d'une demande (ou d'une pré-commande du mode dégustation) ; null si un prix de vente manque. */
+export function wishTotal(w: { items: unknown }, prices: Map<string, number>): number | null {
+  return wishItems(w.items).reduce<number | null>((sum, i) => {
+    const line = wishLineTotal(i, prices);
+    return sum == null || line == null ? null : sum + line;
+  }, 0);
 }
 
 /**
@@ -70,17 +82,69 @@ export function wishItems(raw: unknown): WishItem[] {
     .filter((r) => r.lot_id && r.quantity > 0);
 }
 
+/** Lots d'une demande relus en base : prix du moment, et de quoi les nommer. */
+async function wishLots(items: WishItem[]) {
+  const { data, error } = await supabase
+    .from("lot")
+    .select(`id, price, ${LOT_LABEL_SELECT}`)
+    .in("id", items.map((i) => i.lot_id));
+  if (error) throw new Error(error.message);
+  return new Map(data.map((l) => [l.id, l]));
+}
+
 /**
- * Crée une vente « En attente » à partir d'une demande, au prix catalogue du lot.
- * Retourne l'id de la vente.
+ * Alerte à montrer avant de créer la vente quand le stock ne suffit pas (« il manque 2 bouteilles de… »),
+ * bouteilles des ventes en attente déduites : leur stock n'est pas encore sorti. null si tout est là.
  */
-export async function createSaleFromWish(
-  wish: WishRequest,
-  prices: Map<string, number>,
-  tastingName?: string | null,
-): Promise<string> {
+export async function wishStockWarning(wish: WishRequest): Promise<string | null> {
+  const wanted = quantitiesByLot(wishItems(wish.items));
+  const ids = [...wanted.keys()];
+  if (!ids.length) return null;
+  try {
+    const [stock, pending] = await Promise.all([
+      fetchStockMap(ids),
+      fetchAllRows<{ lot_id: string | null; quantity: number }>((from, to) =>
+        supabase
+          .from("sale_item")
+          .select("lot_id, quantity, sale!inner ( status )")
+          .eq("sale.status", "pending")
+          .in("lot_id", ids)
+          .order("id")
+          .range(from, to),
+      ).then(quantitiesByLot),
+    ]);
+    const short = ids
+      .map((id) => ({ id, stock: stock.get(id) ?? 0, reserved: pending.get(id) ?? 0, wanted: wanted.get(id)! }))
+      .map((s) => ({ ...s, missing: s.wanted - Math.max(0, s.stock - s.reserved) }))
+      .filter((s) => s.missing > 0);
+    if (!short.length) return null;
+    const lots = await wishLots(wishItems(wish.items));
+    const lines = short.map((s) => {
+      const reserved = s.reserved ? `, dont ${s.reserved} dans des ventes en attente` : "";
+      return `il manque ${bottlesLabel(s.missing)} de ${lotLabel(lots.get(s.id))} (${s.stock} en stock${reserved}, ${s.wanted} demandée${s.wanted > 1 ? "s" : ""})`;
+    });
+    return `Attention : ${lines.join(" ; ")}.`;
+  } catch (e) {
+    console.error(e);
+    return "Attention : stock illisible pour l’instant, impossible de vérifier qu’il suffit.";
+  }
+}
+
+/**
+ * Crée une vente « En attente » à partir d'une demande, au prix catalogue du lot, relu en base.
+ * Refuse si un prix manque : la vente serait à 0 €. Retourne l'id de la vente.
+ */
+export async function createSaleFromWish(wish: WishRequest, tastingName?: string | null): Promise<string> {
   const items = wishItems(wish.items);
   if (!items.length) throw new Error("La demande ne contient aucun produit.");
+  if (wish.sale_id) throw new Error("Cette demande a déjà donné une vente : ignorez-la.");
+
+  const lots = await wishLots(items);
+  const unpriced = items.filter((i) => !(Number(lots.get(i.lot_id)?.price) > 0));
+  if (unpriced.length) {
+    const names = unpriced.map((i) => (lots.has(i.lot_id) ? lotLabel(lots.get(i.lot_id)) : "un produit supprimé"));
+    throw new Error(`Prix de vente manquant : ${names.join(", ")}. Ajoutez-le sur la fiche du produit, puis créez la vente.`);
+  }
 
   const customerId = await findOrCreateCustomer(wish);
   if (wish.tasting_id) await linkCustomerToTasting(wish.tasting_id, customerId);
@@ -88,7 +152,7 @@ export async function createSaleFromWish(
   const lines = items.map((i) => ({
     lot_id: i.lot_id,
     quantity: i.quantity,
-    price: prices.get(i.lot_id) ?? 0,
+    price: Number(lots.get(i.lot_id)!.price),
   }));
   const total = itemsSubtotal(lines);
 
@@ -115,9 +179,12 @@ export async function createSaleFromWish(
   return saleId;
 }
 
-export async function setWishStatus(id: string, status: "new" | "done" | "dismissed") {
-  const { error } = await supabase.from("wish_request").update({ status }).eq("id", id);
+/** Ignore une demande ou la remet à traiter ; refusé si elle a déjà donné une vente (page pas à jour). */
+export async function setWishStatus(id: string, status: "new" | "dismissed") {
+  const update = supabase.from("wish_request").update({ status }).eq("id", id);
+  const { data, error } = await (status === "new" ? update.is("sale_id", null) : update.neq("status", "done")).select("id");
   if (error) throw new Error(error.message);
+  if (!data.length) throw new Error("Cette demande a déjà donné une vente : son statut ne change plus.");
 }
 
 /**

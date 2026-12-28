@@ -9,6 +9,7 @@
   import { fetchStockMap } from "#lib/manageData.ts";
   import { countedEveningSales, quantitiesByLot, salesLabel, sumSaleTotals, totalQuantity } from "#lib/sales.ts";
   import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import WishStockConfirm from "#lib/components/manage/WishStockConfirm.svelte";
   import Button from "#lib/ui/Button.svelte";
   import IconButton from "#lib/ui/IconButton.svelte";
   import Card from "#lib/ui/Card.svelte";
@@ -324,6 +325,13 @@
   /** Action sur une ligne (demande, réservation), puis relevé à jour. */
   const run = rowAction({ busy, error: (m) => (actionError = m), after: refresh });
 
+  let stockConfirm: WishStockConfirm;
+
+  async function createSale(w: WishRequest) {
+    if (!(await stockConfirm.confirm(w))) return;
+    await createSaleFromWish(w, tastingTitle(tasting));
+  }
+
   async function copyLink() {
     await navigator.clipboard.writeText(guestUrl);
     copied = true;
@@ -335,6 +343,8 @@
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     /* Soirée terminée : plus de service à faire avancer, l’espace refait défiler la page. */
     if (finished) return;
+    /* Question en cours : l’espace valide le bouton, il n’avance pas la soirée. */
+    if (stockConfirm.asking()) return;
     if (e.key === "ArrowRight" || e.key === " ") {
       e.preventDefault();
       void setPosition(position + 1);
@@ -426,7 +436,7 @@
         <span class="t-caption">Pré-commande, pas encore confirmée</span>
       {:else if o.status === "new"}
         <span class="order-actions">
-          <Button size="sm" disabled={busy.has(o.id)} onclick={() => run(o.id, () => createSaleFromWish(o, prices, tastingTitle(tasting)))}>{busy.has(o.id) ? "…" : "Créer la vente"}</Button>
+          <Button size="sm" disabled={busy.has(o.id)} onclick={() => run(o.id, () => createSale(o))}>{busy.has(o.id) ? "…" : "Créer la vente"}</Button>
           <Button size="sm" variant="ghost" disabled={busy.has(o.id)} onclick={() => run(o.id, () => setWishStatus(o.id, "dismissed"))}>Ignorer</Button>
         </span>
       {:else if o.sale_id}
@@ -638,6 +648,8 @@
     {/if}
   </ManagePageShell>
 </div>
+
+<WishStockConfirm bind:this={stockConfirm} />
 
 {#if projecting && current}
   <div class="projection" style="--robe: {style.color}; --robe-light: {style.light};" transition:fade={{ duration: 200 }}>
