@@ -13,7 +13,7 @@
   import { daysUntil, localIsoDate } from "#lib/dates.ts";
   import { mailtoHref } from "#lib/contact.ts";
   import { fetchLatestFeedback } from "#lib/live.ts";
-  import { MAIN_ROBES, robePreference, lotLabel, lotLabelSelect, lotShortLabel, wineRobe } from "#lib/products.ts";
+  import { MAIN_ROBES, isDiscontinued, robePreference, lotLabel, lotLabelSelect, lotShortLabel, wineRobe } from "#lib/products.ts";
   import { styleByKey, type ProductStyleKey } from "#lib/productStyles.ts";
   import { KIND_STYLES } from "#lib/productKinds.ts";
   import { formatDate, formatEUR } from "#lib/format.ts";
@@ -81,7 +81,7 @@
         fetchAllRows<any>((from, to) =>
           supabase
             .from("lot")
-            .select(`id, product_id, price, purchase_price, ${lotLabelSelect("id, product_type ( name, category, kind )")}`)
+            .select(`id, product_id, price, purchase_price, discontinued_at, ${lotLabelSelect("id, product_type ( name, category, kind )")}`)
             .order("id")
             .range(from, to),
         ).catch((e) => {
@@ -176,13 +176,13 @@
     return [...map.entries()].sort((a, b) => b[1] - a[1])[0] ?? null;
   })());
 
-  /* Suggestions de relance. */
+  /* Suggestions de relance : lots en stock, jamais un lot « plus jamais disponible ». */
   let suggestions = $derived((() => {
     const boughtIds = new Set(bought.map((b) => b.lot.id));
     const out: { lot: any; reason: string }[] = [];
     const seen = new Set<string>();
     const push = (v: any, reason: string) => {
-      if (!v || seen.has(v.id) || boughtIds.has(v.id) || (stock?.get(v.id) ?? 0) <= 0) return;
+      if (!v || isDiscontinued(v) || seen.has(v.id) || boughtIds.has(v.id) || (stock?.get(v.id) ?? 0) <= 0) return;
       seen.add(v.id);
       out.push({ lot: v, reason });
     };

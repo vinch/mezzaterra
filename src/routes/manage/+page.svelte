@@ -161,11 +161,11 @@
       const stats = lotStats(ds, lines);
       months = monthlyRevenue(ds);
       soldLots = stats.filter((s) => s.sold > 0);
-      /* Réassort : jamais pour un lot « plus jamais disponible ». */
-      const reorderable = stats.filter((s) => !isDiscontinued(s.lot));
-      outOfStock = reorderable.filter((s) => s.stock <= 0 && s.sold > 0).sort((a, b) => b.sold - a.sold);
-      lowStock = reorderable.filter((s) => s.stock > 0 && s.stock <= LOW_STOCK).sort((a, b) => a.stock - b.stock || b.sold - a.sold);
-      dormant = stats
+      /* Réassort et stock dormant : jamais un lot « plus jamais disponible ». */
+      const available = stats.filter((s) => !isDiscontinued(s.lot));
+      outOfStock = available.filter((s) => s.stock <= 0 && s.sold > 0).sort((a, b) => b.sold - a.sold);
+      lowStock = available.filter((s) => s.stock > 0 && s.stock <= LOW_STOCK).sort((a, b) => a.stock - b.stock || b.sold - a.sold);
+      dormant = available
         .filter((s) => s.stock > 0 && s.idleDays >= DORMANT_DAYS)
         .sort((a, b) => (costValue(b.lot, b.stock) ?? 0) - (costValue(a.lot, a.stock) ?? 0));
 

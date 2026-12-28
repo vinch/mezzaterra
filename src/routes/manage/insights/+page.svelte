@@ -19,7 +19,7 @@
     type TastingRoi,
     type LotStats,
   } from "#lib/analytics.ts";
-  import { lotLabel } from "#lib/products.ts";
+  import { isDiscontinued, lotLabel } from "#lib/products.ts";
   import StyleDot from "#lib/ui/StyleDot.svelte";
   import StockBadge from "#lib/ui/StockBadge.svelte";
   import Spinner from "#lib/ui/Spinner.svelte";
@@ -227,7 +227,9 @@
                 <td>{r.lastSale ? `${formatDate(r.lastSale)} (${r.idleDays} j)` : "Jamais vendu"}</td>
                 <td class="num">{r.monthsLeft != null ? Math.round(r.monthsLeft) : "—"}</td>
                 <td>
-                  {#if r.idleDays >= 180}
+                  {#if isDiscontinued(r.lot)}
+                    <StockBadge kind="gone" />
+                  {:else if r.idleDays >= 180}
                     <StockBadge kind="dormant" />
                   {:else if r.idleDays >= 90}
                     <span class="tag mid">Lent</span>

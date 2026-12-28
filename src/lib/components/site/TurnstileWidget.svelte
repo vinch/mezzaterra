@@ -43,9 +43,13 @@
     token?: string;
     /** Le script Cloudflare n'a pas pu se charger. */
     onloaderror?: () => void;
+    /** Défi en échec (Cloudflare réessaie tout seul). */
+    onfail?: () => void;
+    /** N'apparaît que si Cloudflare demande une action au visiteur. */
+    discreet?: boolean;
   }
 
-  let { action, token = $bindable(""), onloaderror }: Props = $props();
+  let { action, token = $bindable(""), onloaderror, onfail, discreet = false }: Props = $props();
 
   let el = $state<HTMLDivElement>();
   let id: string | null = null;
@@ -63,10 +67,14 @@
       sitekey: siteKey,
       language: "fr",
       theme: "light",
+      appearance: discreet ? "interaction-only" : "always",
       action,
       callback: (t: string) => (token = t),
       "expired-callback": () => (token = ""),
-      "error-callback": () => (token = ""),
+      "error-callback": () => {
+        token = "";
+        onfail?.();
+      },
     });
   });
 
@@ -82,11 +90,15 @@
 </script>
 
 {#if siteKey}
-  <div class="turnstile" bind:this={el}></div>
+  <div class={["turnstile", { discreet }]} bind:this={el}></div>
 {/if}
 
 <style>
   .turnstile {
     min-height: 65px;
+  }
+
+  .turnstile.discreet {
+    min-height: 0;
   }
 </style>

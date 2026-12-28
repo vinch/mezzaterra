@@ -1,12 +1,13 @@
 <script lang="ts">
   import { preventDefault } from "#lib/ui/events.ts";
   import "#lib/styles/site.css";
+  import { untrack } from "svelte";
   import { page } from "$app/state";
   import SiteFooter from "#lib/components/SiteFooter.svelte";
   import SiteNav from "#lib/components/site/SiteNav.svelte";
   import ShopPreviewBar from "#lib/components/site/ShopPreviewBar.svelte";
   import AbruzzoMap from "#lib/components/site/AbruzzoMap.svelte";
-  import { supabase } from "#lib/supabase.ts";
+  import TurnstileWidget, { TURNSTILE_ON } from "#lib/components/site/TurnstileWidget.svelte";
 
   let { data } = $props();
 
@@ -17,37 +18,53 @@
   let feedback = $state("");
   let feedbackType = $state<"success" | "error">("success");
 
-  async function handleSubscribe() {
-    const cleanedEmail = email.trim().toLowerCase();
-    if (!cleanedEmail) {
-      feedbackType = "error";
-      feedback = "Veuillez entrer un email.";
-      return;
-    }
+  /* Anti-robot : chargé seulement quand le visiteur touche au formulaire, et visible seulement si
+     Cloudflare lui demande une action. */
+  let captchaOn = $state(false);
+  let captcha = $state<TurnstileWidget>();
+  let turnstileToken = $state("");
+  /** Envoi demandé avant la fin de la vérification : il part dès que le jeton arrive. */
+  let waiting = $state(false);
+  let busy = $derived(isSubmitting || waiting);
 
-    isSubmitting = true;
+  $effect(() => {
+    if (waiting && turnstileToken) untrack(() => void subscribe());
+  });
+
+  function fail(message: string) {
+    waiting = false;
+    feedbackType = "error";
+    feedback = message;
+  }
+
+  function handleSubscribe() {
+    if (busy) return;
+    if (!email.trim()) return fail("Veuillez entrer un email.");
     feedback = "";
-
-    const { error } = await supabase
-      .from("email_subscriber")
-      .insert({ email: cleanedEmail, source: "homepage" });
-
-    if (error) {
-      if (error.code === "23505") {
-        feedbackType = "success";
-        feedback = "Cet email est déjà inscrit. Merci !";
-      } else {
-        feedbackType = "error";
-        feedback = "Impossible d'enregistrer l'email pour le moment.";
-      }
-      isSubmitting = false;
+    if (TURNSTILE_ON && !turnstileToken) {
+      captchaOn = true;
+      waiting = true;
       return;
     }
+    void subscribe();
+  }
 
-    feedbackType = "success";
-    feedback = "Merci ! Nous vous ferons signe.";
-    email = "";
+  async function subscribe() {
+    waiting = false;
+    isSubmitting = true;
+    const res = await fetch("/api/newsletter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, turnstileToken }),
+    }).catch(() => null);
+    const body = await res?.json().catch(() => null);
     isSubmitting = false;
+    captcha?.reset();
+
+    if (!res?.ok || !body?.status) return fail(body?.message || "Impossible d’enregistrer l’email pour le moment.");
+    feedbackType = "success";
+    feedback = body.status === "already_subscribed" ? "Cet email est déjà inscrit. Merci !" : "Merci ! Nous vous ferons signe.";
+    email = "";
   }
 
   let emailInput = $state<HTMLInputElement | undefined>();
@@ -156,7 +173,7 @@
         Les dégustations se font en petit comité, sur invitation.<br />
         Laissez-nous votre email, on vous fera signe.
       </p>
-      <form onsubmit={preventDefault(handleSubscribe)} class="subscribe-form">
+      <form onsubmit={preventDefault(handleSubscribe)} onfocusin={() => (captchaOn = true)} class="subscribe-form">
         <input
           bind:this={emailInput}
           id="newsletter-email"
@@ -167,10 +184,22 @@
           aria-label="Votre email"
           required
         />
-        <button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Envoi…" : "Je m’inscris"}
+        <button type="submit" disabled={busy}>
+          {busy ? "Envoi…" : "Je m’inscris"}
         </button>
       </form>
+      {#if TURNSTILE_ON && captchaOn}
+        <div class="captcha">
+          <TurnstileWidget
+            bind:this={captcha}
+            bind:token={turnstileToken}
+            action="newsletter"
+            discreet
+            onloaderror={() => fail("La vérification anti-robot n’a pas pu se charger. Rechargez la page ou écrivez-nous.")}
+            onfail={() => waiting && fail("La vérification anti-robot a échoué. Merci de réessayer.")}
+          />
+        </div>
+      {/if}
 
       {#if feedback}
         <p class="feedback {feedbackType}" role="status">{feedbackType === "success" ? "✓ " : ""}{feedback}</p>
@@ -470,6 +499,15 @@
   .subscribe-form button:disabled {
     opacity: 0.7;
     cursor: default;
+  }
+
+  .captcha {
+    display: flex;
+    justify-content: center;
+  }
+
+  .captcha :global(.turnstile:not(:empty)) {
+    margin-top: 1rem;
   }
 
   .cta-fine,
