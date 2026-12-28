@@ -7,7 +7,7 @@ import type { RequestHandler } from "./$types";
 import type { Database } from "#lib/database.types.ts";
 import { EMAIL_COLORS as C, emailLayout, escapeHtml, isValidEmail, resendCall } from "#lib/server/email.ts";
 import { SITE_URL } from "#lib/contact.ts";
-import type { CampaignAnswer } from "#lib/campaign.ts";
+import { CAMPAIGN_LOT, type CampaignAnswer } from "#lib/campaign.ts";
 
 /**
  * Envoi de campagnes email via Resend (https://resend.com).
@@ -17,9 +17,6 @@ import type { CampaignAnswer } from "#lib/campaign.ts";
  */
 
 type Attachment = { filename: string; content: string };
-
-const MAX_RECIPIENTS = 500;
-const BATCH_SIZE = 100;
 
 function enabled(): boolean {
   return Boolean(RESEND_API_KEY && CAMPAIGN_FROM);
@@ -49,40 +46,36 @@ ${hasImage ? `<p style="margin:0 0 16px;color:${C.muted};font-size:14px">Le visu
 }
 
 /**
- * Clé d'idempotence d'un envoi (Resend ignore un second envoi de même clé pendant 24 h), tirée du
- * message et des adresses demandées, pas du contenu exact : relancer un lot dont la réponse s'est
- * perdue garde la même clé même si quelqu'un s'est désinscrit entre-temps.
+ * Clé d'idempotence d'un email (Resend ignore un second envoi de même clé pendant 24 h) : le message et
+ * l'adresse, pas le contenu exact ni les autres destinataires. Relancer une campagne, d'ici ou d'un
+ * autre appareil, avec une audience différente ou non, ne la renvoie donc pas à qui l'a reçue.
  */
 function idempotencyKey(...parts: unknown[]): string {
   return `campaign-${createHash("sha256").update(JSON.stringify(parts)).digest("hex")}`;
 }
 
-/** Ce que devient un envoi : parti, refusé (rien n'est parti), contenu refusé, ou peut-être parti. */
-type Outcome = { status: "sent" } | { status: "refused" | "invalid" | "uncertain"; reason: string };
-
-/**
- * `retry` : cet envoi a déjà été tenté sans réponse. Un refus qui ne tient pas à son contenu (quota,
- * clé) ne dit alors rien du premier essai : il reste incertain.
- */
-async function sendOnce(path: "/emails" | "/emails/batch", payload: unknown, key: string, retry: boolean): Promise<Outcome> {
-  let { status, body } = await resendCall(path, payload, key);
+/** Envoie un email et dit ce qu'il devient (voir CampaignAnswer). */
+async function sendOne(
+  payload: unknown,
+  key: string,
+): Promise<{ status: "served" } | { status: "invalid" | "refused" | "uncertain"; reason: string }> {
+  let { ok, status, body } = await resendCall("/emails", payload, key);
   /* Trop d'appels par seconde : rien n'est parti, on attend son tour. */
   for (let i = 0; i < 3 && status === 429 && body.includes("rate_limit_exceeded"); i++) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
-    ({ status, body } = await resendCall(path, payload, key));
+    ({ ok, status, body } = await resendCall("/emails", payload, key));
   }
-  if (status !== null && status >= 200 && status < 300) return { status: "sent" };
-  /* Même clé, autre contenu : le lot est déjà parti, avant une désinscription. */
-  if (status === 409 && body.includes("invalid_idempotent_request")) return { status: "sent" };
+  /* Même clé, contenu un peu différent (visuel redessiné) : cet email est déjà parti. */
+  if (ok || (status === 409 && body.includes("invalid_idempotent_request"))) return { status: "served" };
   const reason = failureReason(status, body);
   if (status === 400 || status === 422) return { status: "invalid", reason };
-  const refused = status !== null && status >= 400 && status < 500 && status !== 408 && status !== 409;
-  return { status: refused && !retry ? "refused" : "uncertain", reason };
+  /* Sans réponse, en panne ou déjà en cours ailleurs (409) : peut-être parti. */
+  return { status: [401, 403, 404, 429].includes(status) ? "refused" : "uncertain", reason };
 }
 
 /** Motif affiché dans la gestion. */
-function failureReason(status: number | null, body: string): string {
-  if (status === null) return "Resend n’a pas répondu";
+function failureReason(status: number, body: string): string {
+  if (status === 0) return "Resend n’a pas répondu";
   if (status >= 500) return `Resend est momentanément en panne (${status})`;
   if (body.includes("daily_quota_exceeded")) return "quota d’emails du jour atteint chez Resend";
   if (body.includes("monthly_quota_exceeded")) return "quota d’emails du mois atteint chez Resend";
@@ -120,33 +113,18 @@ export const POST: RequestHandler = async ({ request, url }) => {
   const body = (await request.json().catch(() => null)) as {
     subject?: string;
     text?: string;
-    emails?: string[];
-    /** Relance d'un lot resté sans réponse : ses adresses au premier essai, qui font sa clé. */
-    lot?: string[];
-    /** Un email par appel à Resend, au lieu d'un lot : toujours le cas avec une pièce jointe. */
-    unit?: boolean;
-    /** Ancien format (page chargée avant le déploiement) : `[{ email }]`. */
-    recipients?: { email?: string }[];
+    /** Au plus CAMPAIGN_LOT adresses par appel (découpage : `sendCampaign`). */
+    to?: string[];
     attachment?: Attachment | null;
   } | null;
 
   const subject = body?.subject?.trim();
   const text = body?.text?.trim();
-  const emails = [
-    ...new Set(
-      (body?.emails ?? body?.recipients?.map((r) => r?.email) ?? [])
-        .map((e) => String(e ?? "").trim().toLowerCase())
-        .filter(isValidEmail),
-    ),
-  ];
+  /* Page ouverte avant une mise à jour : elle parle l'ancien format. */
+  if (!Array.isArray(body?.to) || body.to.length > CAMPAIGN_LOT) throw error(400, "Rechargez la page avant d’envoyer.");
+  const emails = [...new Set(body.to.map((e) => String(e ?? "").trim().toLowerCase()).filter(isValidEmail))];
   if (!subject || !text) throw error(400, "Objet et message obligatoires");
   if (!emails.length) throw error(400, "Aucun destinataire valide");
-  /* Avant l'appel qui crée une ligne par adresse : un envoi refusé n'écrit rien. */
-  if (emails.length > MAX_RECIPIENTS) throw error(400, `Maximum ${MAX_RECIPIENTS} destinataires par envoi`);
-
-  const retry = Array.isArray(body?.lot);
-  if (retry && emails.length > BATCH_SIZE) throw error(400, `Maximum ${BATCH_SIZE} destinataires par relance`);
-
   /* Jeton de désinscription de chaque adresse ; les désinscrits ne reviennent pas, quelle que soit l'audience. */
   const { data, error: recipientsError } = await client.rpc("campaign_recipients", { p_emails: emails });
   if (recipientsError) throw error(500, `Destinataires illisibles : ${recipientsError.message}`);
@@ -156,19 +134,14 @@ export const POST: RequestHandler = async ({ request, url }) => {
     ? [{ filename: body.attachment.filename || "visuel.png", content: body.attachment.content }]
     : undefined;
 
-  const unit = Boolean(attachment || body?.unit);
-  const campaign = [subject, text, Boolean(attachment)];
-  const answer: CampaignAnswer = { served: [], refused: [], invalid: [], uncertain: [], unsubscribed: emails.filter((e) => !tokens.has(e)) };
+  const answer: CampaignAnswer = { served: [], invalid: [], refused: [], uncertain: [], unsubscribed: emails.filter((e) => !tokens.has(e)) };
 
-  /* L'API batch de Resend n'accepte pas les pièces jointes : envoi unitaire dans ce cas. */
-  const size = unit ? 1 : BATCH_SIZE;
-  for (let i = 0; i < emails.length; i += size) {
-    const asked = emails.slice(i, i + size);
-    const chunk = asked.filter((e) => tokens.has(e));
-    if (!chunk.length) continue;
-    const payload = chunk.map((email) => {
-      const unsubscribeUrl = `${SITE_URL}/desinscription?t=${tokens.get(email)}`;
-      return {
+  /* Un échec (même réseau) est rapporté sans interrompre l'envoi : une réponse 500 après des emails déjà
+     partis laisserait croire qu'aucun ne l'est. */
+  for (const [email, token] of tokens) {
+    const unsubscribeUrl = `${SITE_URL}/desinscription?t=${token}`;
+    const outcome = await sendOne(
+      {
         from: CAMPAIGN_FROM,
         to: [email],
         subject,
@@ -176,24 +149,12 @@ export const POST: RequestHandler = async ({ request, url }) => {
         html: renderHtml(text, url.origin, unsubscribeUrl, Boolean(attachment)),
         headers: { "List-Unsubscribe": `<${unsubscribeUrl}>` },
         ...(attachment ? { attachments: attachment } : {}),
-      };
-    });
-
-    /* Un échec (même réseau) est rapporté sans interrompre la campagne : une réponse 500 après des
-       emails déjà partis pousserait à relancer l'envoi, donc à envoyer des doublons. */
-    const outcome = unit
-      ? await sendOnce("/emails", payload[0], idempotencyKey(campaign, chunk[0]), retry)
-      : await sendOnce("/emails/batch", payload, idempotencyKey(campaign, body?.lot ?? asked), retry);
-    if (outcome.status === "sent") answer.served.push(...chunk);
-    else answer[outcome.status].push({ emails: chunk, reason: outcome.reason });
+      },
+      idempotencyKey(subject, text, Boolean(attachment), email),
+    );
+    if (outcome.status === "served") answer.served.push(email);
+    else answer[outcome.status].push({ emails: [email], reason: outcome.reason });
   }
 
-  /* Totaux : seuls lus par une page chargée avant le déploiement. */
-  const people = (groups: { emails: string[] }[]) => groups.reduce((n, g) => n + g.emails.length, 0);
-  return Response.json({
-    ...answer,
-    sent: answer.served.length,
-    failed: people([...answer.refused, ...answer.invalid, ...answer.uncertain]),
-    skipped: answer.unsubscribed.length,
-  });
+  return Response.json(answer);
 };

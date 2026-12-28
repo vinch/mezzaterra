@@ -55,17 +55,6 @@ function wordScore({ word: query, skeleton, number }: Term, word: string): numbe
 }
 
 /**
- * Années de la recherche (« 2023 », ou « 23 ») absentes de tous les résultats : fuzzySearch rend alors
- * les autres années du même vin, ce qu'il faut dire.
- */
-export function missingYears<T>(found: T[], query: string, text: (item: T) => string): string[] {
-  const foundWords = found.flatMap((item) => words(text(item)));
-  return words(query)
-    .filter((w) => /^((19|20)\d\d|[1-3]\d)$/.test(w))
-    .filter((word) => !foundWords.some((w) => wordScore({ word, skeleton: "", number: true }, w)));
-}
-
-/**
  * Éléments qui ressemblent à la recherche, les plus proches d'abord.
  * - Les noms comptent avant les nombres : « chirasolo 2022 » sans Cerasuolo 2022 renvoie les autres
  *   Cerasuolo, pas tous les lots de 2022. Parmi eux, ceux qui ont aussi le nombre passent seuls.

@@ -68,14 +68,14 @@ type ResendPath = "/emails" | "/emails/batch";
 
 /**
  * POST sur l'API Resend (`/emails` ou `/emails/batch`) avec la clé du serveur : code HTTP et corps de
- * la réponse. Ne lève jamais : `status` est `null` sans réponse (erreur réseau, délai dépassé), et
+ * la réponse. Ne lève jamais : `status` vaut 0 sans réponse (erreur réseau, délai dépassé), et
  * l'email est alors peut-être parti. `idempotencyKey` : Resend ignore un second envoi de même clé (24 h).
  */
 export async function resendCall(
   path: ResendPath,
   payload: unknown,
   idempotencyKey?: string,
-): Promise<{ status: number | null; body: string }> {
+): Promise<{ ok: boolean; status: number; body: string }> {
   try {
     const res = await fetch(`https://api.resend.com${path}`, {
       method: "POST",
@@ -88,17 +88,17 @@ export async function resendCall(
       signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
     });
     /* Corps lu dans tous les cas : non consommé, il retiendrait la connexion. */
-    return { status: res.status, body: await res.text() };
+    return { ok: res.ok, status: res.status, body: await res.text() };
   } catch (e) {
-    return { status: null, body: networkFailure(e) };
+    return { ok: false, status: 0, body: networkFailure(e) };
   }
 }
 
 /** Même envoi : motif de l'échec, quel qu'il soit, ou `null` si l'email est accepté. */
 export async function resendPost(path: ResendPath, payload: unknown, idempotencyKey?: string): Promise<string | null> {
-  const { status, body } = await resendCall(path, payload, idempotencyKey);
-  if (status === null) return body;
-  return status >= 200 && status < 300 ? null : `${status} ${body.slice(0, 200)}`.trim();
+  const { ok, status, body } = await resendCall(path, payload, idempotencyKey);
+  if (ok) return null;
+  return status ? `${status} ${body.slice(0, 200)}`.trim() : body;
 }
 
 /**

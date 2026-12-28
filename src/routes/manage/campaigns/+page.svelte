@@ -21,7 +21,6 @@
     sendCampaign,
     type CampaignMessage,
     type CampaignReport,
-    type CampaignRequest,
   } from "#lib/campaign.ts";
   import { FLYER_HEIGHT, FLYER_WIDTH, drawTastingFlyer, loadFlyerAssets } from "#lib/tastingFlyer.ts";
 
@@ -180,7 +179,7 @@
     const audience = recipients.map((r) => r.email);
     const current = campaign;
     sending = true;
-    sendingTotal = plan.total;
+    sendingTotal = plan.toSend.length;
     report = null;
     error = "";
     try {
@@ -193,8 +192,7 @@
         await sendCampaign(
           readCampaignLog(campaignKey(current)),
           audience,
-          current.withFlyer,
-          (request) => postCampaign({ ...request, subject: current.subject, text: current.text, attachment }),
+          (to) => postCampaign({ to, subject: current.subject, text: current.text, attachment }),
           (r) => {
             report = structuredClone(r);
             unsubscribed = new Set([...unsubscribed, ...r.unsubscribed]);
@@ -205,11 +203,10 @@
       error = `Envoi interrompu : ${errorMessage(e)}`;
     } finally {
       sending = false;
-      logRead += 1;
     }
   }
 
-  async function postCampaign(body: CampaignRequest & { subject: string; text: string; attachment: unknown }) {
+  async function postCampaign(body: { to: string[]; subject: string; text: string; attachment: unknown }) {
     const {
       data: { session },
     } = await supabase.auth.getSession();
@@ -221,7 +218,7 @@
       },
       body: JSON.stringify(body),
     }).catch(() => null);
-    if (!res) throw new Error("connexion perdue, le dernier lot est peut-être parti.");
+    if (!res) throw new Error("connexion perdue, les derniers emails sont peut-être partis.");
     if (res.ok) return res.json();
     const out = await res.json().catch(() => null);
     const message = out?.message || `erreur ${res.status}`;
@@ -286,23 +283,22 @@
     return { recipients: [...map.values()], excluded: excluded.size };
   });
   let recipients = $derived(audience.recipients);
-  let recipientsLabel = $derived(`${recipients.length} destinataire${recipients.length > 1 ? "s" : ""}`);
+  const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+  let recipientsLabel = $derived(plural(recipients.length, "destinataire", "destinataires"));
   let campaign = $derived<CampaignMessage>({
     subject,
     text: message,
     withFlyer: attachFlyer && template !== "free" && tastings.some((t) => t.id === tastingId),
   });
-  /** Incrémenté après un envoi : le carnet des adresses servies est à relire. */
-  let logRead = $state(0);
   let plan = $derived.by(() => {
-    void logRead;
-    return planCampaign(readCampaignLog(campaignKey(campaign)), recipients.map((r) => r.email), campaign.withFlyer);
+    /* Un envoi commence ou finit : le carnet est à relire. */
+    void sending;
+    return planCampaign(readCampaignLog(campaignKey(campaign)), recipients.map((r) => r.email));
   });
-  let toSendLabel = $derived(`${plan.total} destinataire${plan.total > 1 ? "s" : ""}`);
+  let toSendLabel = $derived(plural(plan.toSend.length, "destinataire", "destinataires"));
   let audienceReady = $derived(!useRegistrants || !!attendees);
-  let canSend = $derived(!!subject.trim() && !!message.trim() && plan.total > 0 && audienceReady);
+  let canSend = $derived(!!subject.trim() && !!message.trim() && plan.toSend.length > 0 && audienceReady);
 
-  const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
   let problems = $derived(!!report && report.failures.length + report.uncertain.length > 0);
   function reportText(r: CampaignReport): string {
     const parts = [plural(r.sent, "email envoyé", "emails envoyés")];
