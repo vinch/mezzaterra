@@ -96,7 +96,7 @@ export function mapInventoryToDocLots(
   for (const row of invRows) {
     const v = row.lot;
     const w = v?.product;
-    if (!v || !w || (row.quantity_on_hand ?? 0) <= 0) continue;
+    if (!v || !w) continue;
     out.push({
       id: v.id,
       product_id: w.id,
@@ -119,14 +119,15 @@ export function mapInventoryToDocLots(
   return out;
 }
 
-export async function fetchStockDocLots(): Promise<{ data: StockDocLot[]; error: string | null }> {
+/** Lots en stock ; avec `negative`, aussi ceux dont le stock est négatif (page Stock, jamais les documents). */
+export async function fetchStockDocLots({ negative = false } = {}): Promise<{ data: StockDocLot[]; error: string | null }> {
   let stock: Map<string, number>;
   try {
     stock = await fetchStockMap();
   } catch (e) {
     return { data: [], error: errorMessage(e) };
   }
-  const qtyByLot = new Map([...stock].filter(([, q]) => q > 0));
+  const qtyByLot = new Map([...stock].filter(([, q]) => q > 0 || (negative && q < 0)));
 
   if (qtyByLot.size === 0) {
     return { data: [], error: null };

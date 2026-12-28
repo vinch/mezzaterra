@@ -110,6 +110,12 @@
       /* Liste ouverte : Entrée choisit (l'option active, sinon la première permise), jamais ne soumet le formulaire. */
       if (open) {
         e.preventDefault();
+        /* Champ déjà rempli, rien de tapé ni de surligné : on garde le choix. Une option qui s'ouvre sous une
+           souris immobile n'est pas surlignée (mousemove, pas mouseenter). */
+        if (selected && active < 0) {
+          open = false;
+          return;
+        }
         const opt = active >= 0 && filtered[active] ? filtered[active] : filtered.find((o) => !o.disabled);
         if (opt) choose(opt);
       }
@@ -118,6 +124,7 @@
         e.preventDefault();
         e.stopPropagation();
         open = false;
+        active = -1;
         if (selected) query = selected.label;
       }
     }
@@ -181,7 +188,7 @@
         aria-disabled={opt.disabled ? "true" : undefined}
         class={["ui-listbox-opt", { active: i === active, selected: value === opt.id, disabled: opt.disabled }]}
         onmousedown={preventDefault(() => choose(opt))}
-        onmouseenter={() => (active = i)}
+        onmousemove={() => (active = i)}
       >
         {#if option}{@render option({ option: opt })}{:else}{opt.label}{/if}
       </li>

@@ -14,11 +14,13 @@
   /**
    * Modale : en-tête (titre + fermer), corps défilant, pied fixe (ghost à gauche du primary).
    * Focus piégé à l'intérieur, Échap ferme, le focus revient à l'élément d'origine.
+   * Un clic sur le fond ferme aussi, sauf si la modale contient un `<form>` : la saisie serait perdue.
    */
   interface Props {
     open?: boolean;
     title?: string;
     maxWidth?: number;
+    /** Faux : le fond ne ferme pas non plus une modale sans `<form>` (choix à cocher…). */
     closeOnBackdrop?: boolean;
     /** Rôle ARIA : `alertdialog` pour les confirmations. */
     role?: "dialog" | "alertdialog";
@@ -79,6 +81,13 @@
     onclose?.();
   }
 
+  /* Appui commencé et relâché sur le fond : un texte sélectionné en glissant hors de la modale produit
+     aussi un clic sur le fond. */
+  let pressedBackdrop = false;
+  function onBackdropClick() {
+    if (pressedBackdrop && closeOnBackdrop && !dialog?.querySelector("form")) close();
+  }
+
   /* Si le focus a quitté la modale du dessus (élément retiré du DOM…), Échap et Tab restent gérés. */
   function onWindowKeydown(e: KeyboardEvent) {
     if (!open || !dialog || !isTop() || dialog.contains(document.activeElement)) return;
@@ -120,7 +129,9 @@
     class="backdrop"
     style:z-index={2000 + depth}
     transition:fade={{ duration: 120 }}
-    onclick={self(() => closeOnBackdrop && close())}
+    onpointerdown={(e) => (pressedBackdrop = e.target === e.currentTarget)}
+    onpointerup={(e) => (pressedBackdrop &&= e.target === e.currentTarget)}
+    onclick={self(onBackdropClick)}
     role="presentation"
   >
     <div

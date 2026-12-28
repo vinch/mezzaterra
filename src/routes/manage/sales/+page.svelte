@@ -36,12 +36,17 @@
     IconTrash,
     IconX,
   } from "#lib/ui/icons.ts";
-  import { fold, formatDate, formatEUR, formatPercent, initials, toNumber } from "#lib/format.ts";
+  import { fold, formatDate, formatEUR, formatPercent, initials, toNumber, toNumberOrNull } from "#lib/format.ts";
   import { isoDateOnly, todayIso } from "#lib/dates.ts";
   import { lineTotal } from "#lib/analytics.ts";
   import { robePreference, lotProductLabel, lotShortLabel } from "#lib/products.ts";
   import { styleByKey } from "#lib/productStyles.ts";
+  import { bottlesLabel } from "#lib/stock.ts";
+  import { revealError } from "#lib/ui/revealError.ts";
+  import { REPEAT_MINUTES } from "#lib/mcp.ts";
   import {
+    LINE_INCOMPLETE,
+    LINE_NOT_ADDED,
     PAYMENT_METHOD_OPTIONS,
     SALE_LINE_ITEMS_SELECT,
     SALE_SORT_VALUES,
@@ -56,7 +61,9 @@
     quantitiesByLot,
     saleItemDescription,
     saleTotal,
+    saleYearWarning,
     salesLabel,
+    stockShortages,
   } from "#lib/sales.ts";
   import { fetchCustomers, fetchLineItems, fetchPickerLots, fetchReservedMap, fetchStockMap } from "#lib/manageData.ts";
   import { reservedLabel } from "#lib/stock.ts";
@@ -217,9 +224,14 @@
 
   /* Chargements des modales : le dernier clic gagne (deux « Modifier » enchaînés…). */
   const formLoad = latestOnly((e) => (error = errorMessage(e)));
+  const statusLoad = latestOnly((e) => (error = errorMessage(e)));
+
+  /** Ouverture du formulaire de création (horodatage) : voir repeatedSale. */
+  let createOpenedAt = 0;
 
   function showCreateForm() {
     editingSale = null;
+    createOpenedAt = Date.now();
     resetForm();
     formOpen = true;
   }
@@ -233,12 +245,19 @@
     showCreateForm();
   }
 
-  async function openEditModal(sale: any) {
+  async function openEditModal(row: any) {
     error = "";
-    /* Stock relu : il a pu bouger depuis l'ouverture de la page. */
-    const loaded = await formLoad.run(() => Promise.all([fetchLotsWithStock(sale.id), loadSaleItems(sale.id)]));
+    /* Vente et stock relus : ils ont pu bouger depuis l'ouverture de la page (autre onglet, assistant). */
+    const loaded = await formLoad.run(() => Promise.all([fetchLotsWithStock(row.id), loadSaleItems(row.id), loadSale(row.id)]));
     if (!loaded) return;
-    const [fresh, items] = loaded;
+    const [fresh, items, sale] = loaded;
+    if (!sale || !isEditable("sale", sale.status)) {
+      error = sale
+        ? "Cette vente n’est plus en attente : elle ne se modifie plus. La liste a été mise à jour."
+        : "Cette vente a été supprimée entre-temps. La liste a été mise à jour.";
+      await refreshAll();
+      return;
+    }
 
     /* Bouteilles de cette vente promises aussi à une autre : elle garde les siennes, s'il y en a en cave. */
     const own = quantitiesByLot(items);
@@ -275,6 +294,13 @@
 
   const loadSaleItems = (saleId: string) => fetchLineItems("sale", saleId, SALE_LINE_ITEMS_SELECT);
 
+  /** Vente telle qu'elle est en base ; null si elle a été supprimée. */
+  async function loadSale(saleId: string) {
+    const { data, error: saleError } = await supabase.from("sale").select("*, customer (*)").eq("id", saleId).maybeSingle();
+    if (saleError) throw new Error(saleError.message);
+    return data;
+  }
+
   function closeForm() {
     formOpen = false;
     editingSale = null;
@@ -305,7 +331,7 @@
 
   /**
    * Mode de paiement changé depuis le détail, tant que la vente n'est pas payée (« En attente » ou
-   * « Livrée ») : set_sale_payment_method refuse une vente payée ou clôturée.
+   * « Livrée ») : set_sale_payment_method refuse une vente payée, clôturée ou déjà facturée.
    */
   async function changePaymentMethod(select: HTMLSelectElement) {
     const sale = detailsSale;
@@ -373,14 +399,16 @@
     }
     if (selectedLotId) {
       const lot = lots.find((v) => v.id === selectedLotId);
-      if (lot && lot.price) {
-        selectedPrice = lot.price.toString();
-      }
+      if (lot) selectedPrice = lot.price != null ? String(lot.price) : "";
     }
   }
 
   function addSaleItem() {
-    if (!selectedQuantity || !selectedPrice) return;
+    /* Un prix à 0 est un prix (bouteille offerte) : seul un champ vide manque. */
+    if (!selectedLotId || toNumberOrNull(selectedQuantity) == null || toNumberOrNull(selectedPrice) == null) {
+      error = LINE_INCOMPLETE;
+      return;
+    }
 
     const discountVal = toNumber(selectedDiscount);
     if (discountVal > 0 && !selectedDiscountType) {
@@ -409,7 +437,6 @@
     const tasting = selectedLotId === TASTING_SELECT_VALUE;
     let lot: any = null;
     if (!tasting) {
-      if (!selectedLotId) return;
       const availableStock = getAvailableStock(selectedLotId);
       if (availableStock == null) {
         error = "Stock indisponible : impossible d’ajouter des bouteilles pour l’instant.";
@@ -445,9 +472,35 @@
     selectedLotId = "";
   }
 
+  /**
+   * Même client et même total qu'une vente toute récente (règle de l'assistant, src/lib/mcp.ts) ou créée
+   * depuis l'ouverture du formulaire : une réponse perdue (réseau mobile) fait enregistrer deux fois.
+   */
+  async function repeatedSale(customerId: string, totalPrice: number): Promise<boolean> {
+    const since = new Date(Math.min(Date.now() - REPEAT_MINUTES * 60_000, createOpenedAt)).toISOString();
+    const { data, error: readError } = await supabase
+      .from("sale")
+      .select("total_price")
+      .eq("customer_id", customerId)
+      .gte("created_at", since);
+    if (readError) throw new Error(readError.message);
+    return data.some((s) => toNumber(s.total_price) === totalPrice);
+  }
+
+  /* Un refus s'affiche en haut du formulaire : on l'amène à l'écran. */
+  const submitForm = () => saveForm().finally(() => revealError("sale-form"));
+  const addItem = () => {
+    addSaleItem();
+    revealError("sale-form");
+  };
+
   /** Création ou modification (selon `editingSale`) de la vente et de ses lignes. */
-  async function submitForm() {
+  async function saveForm() {
     if (saving) return;
+    if (selectedLotId || toNumberOrNull(selectedQuantity) != null) {
+      error = LINE_NOT_ADDED;
+      return;
+    }
     if (!formData.customer_id || saleItems.length === 0) {
       error = "Le client et au moins un article sont obligatoires";
       return;
@@ -488,6 +541,19 @@
 
     saving = true;
     try {
+      if (!editingSale && (await repeatedSale(saleData.customer_id, saleData.total_price))) {
+        const again = await askStatus({
+          title: "Enregistrer une seconde vente ?",
+          message: `Une vente de ${formatEUR(saleData.total_price)} vient déjà d’être enregistrée pour ce client. Si c’est la même, annulez puis fermez le formulaire : elle est dans la liste.`,
+          confirmLabel: "Oui, enregistrer une seconde vente",
+        });
+        if (!again) {
+          error = "";
+          await refreshAll();
+          return;
+        }
+      }
+
       /* Vente et lignes enregistrées ensemble (fonction SQL save_sale) : tout ou rien. */
       const { error: saveError } = await supabase.rpc("save_sale", {
         p_sale_id: editingSale?.id ?? NEW_ROW,
@@ -511,8 +577,29 @@
       closeForm();
       await refreshAll();
       refreshCounts();
+    } catch (e) {
+      error = errorMessage(e);
     } finally {
       saving = false;
+    }
+  }
+
+  /** Alerte si le stock ne couvre pas la vente : elle passe quand même (le stock devient négatif). */
+  async function stockWarning(saleId: string): Promise<string | null> {
+    try {
+      const items = await loadSaleItems(saleId);
+      const lotIds = [...quantitiesByLot(items).keys()];
+      if (!lotIds.length) return null;
+      const short = stockShortages(items, await fetchStockMap(lotIds));
+      if (!short.length) return null;
+      const missing = short.map(
+        (s) =>
+          `il manque ${bottlesLabel(s.missing)} de ${saleItemDescription(items.find((i) => i.lot_id === s.lotId))} (${s.inStock} en stock, ${s.quantity} dans la vente)`,
+      );
+      return `Attention : ${missing.join(" ; ")}. Si vous continuez, le stock deviendra négatif.`;
+    } catch (e) {
+      console.error(e);
+      return "Attention : stock illisible pour l’instant, impossible de vérifier qu’il suffit.";
     }
   }
 
@@ -530,23 +617,43 @@
     /* En attente, la vente n'a pas encore sorti son stock : le changement le débite. */
     const stockHint = currentStatus === "pending" ? "Le stock sera débité (hors lignes dégustation)." : "";
 
+    /* Vente relue en base : mode de paiement et date ont pu changer ailleurs depuis le chargement de la page.
+       Une autre vente choisie pendant la lecture la remplace : une seule fenêtre s'ouvre, la dernière demandée. */
+    const loaded = await statusLoad.run(() =>
+      Promise.all([
+        currentStatus === "pending" ? stockWarning(sale.id) : null,
+        newStatus === "paid" || newStatus === "closed"
+          ? supabase.from("sale").select("date, invoice_number, payment_method").eq("id", sale.id).single()
+          : null,
+      ]),
+    );
+    if (!loaded) return false;
+    const [shortage, saleRes] = loaded;
+    const warnings: string[] = shortage ? [shortage] : [];
+
     /* Mode de paiement manquant : demandé ici, la facture en a besoin (une vente livrée n'est plus modifiable). */
     let paymentMethod: string | null = null;
-    if (newStatus === "paid" || newStatus === "closed") {
-      /* Relu en base : le mode de paiement a pu être saisi ailleurs depuis le chargement de la page. */
-      const { data: fresh, error: freshError } = await supabase.from("sale").select("payment_method").eq("id", sale.id).single();
+    /** Vente concernée, rappelée avec sa date : le numéro de facture suit son année. */
+    const hint = (date: string) => `Vente du ${formatDate(date)}, ${customerName(sale)}, ${formatEUR(sale.total_price)}.`;
+    let saleHint = hint(sale.date);
+    if (saleRes) {
+      const { data: fresh, error: freshError } = saleRes;
       if (freshError) {
         error = freshError.message;
         return false;
       }
+      saleHint = hint(fresh.date);
+      const yearWarning = saleYearWarning(fresh, todayIso());
+      if (yearWarning) warnings.unshift(yearWarning);
       if (!String(fresh?.payment_method ?? "").trim()) {
         paymentMethod = await askPaymentMethod(
           newStatus === "paid"
             ? {
                 action: "Marquer comme payée",
-                note: `Un numéro de facture sera attribué si besoin.${stockHint ? " Le stock sera débité (hors lignes dégustation)." : ""}`,
+                note: [saleHint, "Un numéro de facture sera attribué si besoin.", stockHint].filter(Boolean).join(" "),
+                warnings,
               }
-            : { action: "Clôturer et facturer", note: "La vente ne pourra plus être modifiée ni changer de statut." },
+            : { action: "Clôturer et facturer", note: `${saleHint} Elle ne pourra plus être modifiée ni changer de statut.`, warnings },
         );
         if (!paymentMethod) return false;
       }
@@ -554,23 +661,23 @@
 
     const question: StatusAsk | null =
       newStatus === "closed"
-        ? { title: "Clôturer cette vente ?", message: "Elle ne pourra plus être modifiée ni changer de statut.", confirmLabel: "Oui, clôturer" }
+        ? { title: "Clôturer cette vente ?", message: `${saleHint} Elle ne pourra plus être modifiée ni changer de statut.`, confirmLabel: "Oui, clôturer" }
         : newStatus === "delivered"
           ? {
               title: "Marquer cette vente comme livrée ?",
               /* Depuis « Payée », set_sale_status ne crée aucun mouvement : le stock est déjà sorti. */
-              message: stockHint || "Le stock a déjà été débité au paiement : il ne change pas.",
+              message: `${saleHint} ${stockHint || "Le stock a déjà été débité au paiement : il ne change pas."}`,
               confirmLabel: "Oui, marquer comme livrée",
             }
           : newStatus === "paid"
             ? {
                 title: "Marquer cette vente comme payée ?",
-                message: [stockHint, "Un numéro de facture sera attribué si besoin."].filter(Boolean).join(" "),
+                message: [saleHint, stockHint, "Un numéro de facture sera attribué si besoin."].filter(Boolean).join(" "),
                 confirmLabel: "Oui, marquer comme payée",
               }
             : null;
     /* La fenêtre du mode de paiement vaut confirmation. */
-    if (question && !paymentMethod && !(await askStatus(question))) {
+    if (question && !paymentMethod && !(await askStatus({ ...question, warnings }))) {
       return false;
     }
 
@@ -596,7 +703,7 @@
   }
 
   /* Confirmation d'un changement de statut : résolue à true si on confirme, false si on annule. */
-  type StatusAsk = { title: string; message: string; confirmLabel: string };
+  type StatusAsk = { title: string; message: string; confirmLabel: string; warnings?: string[] };
   let statusPrompt = $state<(StatusAsk & { resolve: (ok: boolean) => void }) | null>(null);
   let statusConfirmOpen = $state(false);
   function askStatus(ask: StatusAsk): Promise<boolean> {
@@ -611,7 +718,7 @@
   }
 
   /* Fenêtre « Mode de paiement » : résolue par le choix, ou null si on annule. Elle vaut confirmation. */
-  type PaymentAsk = { action: string; note: string };
+  type PaymentAsk = { action: string; note: string; warnings: string[] };
   let paymentPrompt = $state<(PaymentAsk & { resolve: (method: string | null) => void }) | null>(null);
   let paymentChoice = $state("");
   function askPaymentMethod(ask: PaymentAsk): Promise<string | null> {
@@ -952,7 +1059,18 @@
   tone="primary"
   onconfirm={() => answerStatus(true)}
   oncancel={() => answerStatus(false)}
-/>
+>
+  {@render askWarnings(statusPrompt?.warnings)}
+</ConfirmDialog>
+
+<!-- En <span> : ConfirmDialog les place dans son paragraphe. -->
+{#snippet askWarnings(warnings: string[] | undefined)}
+  {#if warnings?.length}
+    <span class="ask-warnings" role="alert">
+      {#each warnings as warning}<span class="warning-message">{warning}</span>{/each}
+    </span>
+  {/if}
+{/snippet}
 
 {#snippet paymentOptions(empty: string)}
   <option value="">{empty}</option>
@@ -969,6 +1087,7 @@
       </Select>
     {/snippet}
   </Field>
+  {@render askWarnings(paymentPrompt?.warnings)}
   {#snippet footer()}
     <Button variant="ghost" onclick={() => answerPayment(null)}>Annuler</Button>
     <Button variant="primary" disabled={!paymentChoice} onclick={() => answerPayment(paymentChoice)}>{paymentPrompt?.action}</Button>
@@ -1118,7 +1237,7 @@
             <AmountTypeInput bind:amount={selectedDiscount} bind:type={selectedDiscountType} ariaLabel="Remise sur la ligne" />
           </div>
           <div class="add-btn">
-            <Button onclick={addSaleItem}><IconPlus size={16} strokeWidth={1.75} /> Ajouter</Button>
+            <Button onclick={addItem}><IconPlus size={16} strokeWidth={1.75} /> Ajouter</Button>
           </div>
         </div>
       </div>
@@ -1192,7 +1311,7 @@
         </dd>
       </div>
       <div><dt>Facture</dt><dd>{detailsSale.invoice_number || "—"}</dd></div>
-      {#if canChangePaymentMethod(detailsSale.status)}
+      {#if canChangePaymentMethod(detailsSale)}
         <div>
           <dt><label for="details-payment">Mode de paiement</label></dt>
           <dd>
@@ -1294,6 +1413,11 @@
   .payment-flag {
     color: var(--warn);
     font-weight: 600;
+  }
+
+  .ask-warnings {
+    display: grid;
+    margin-top: 16px;
   }
 
   .toolbar {

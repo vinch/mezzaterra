@@ -996,7 +996,15 @@ export type Database = {
           quantity?: number
           reason?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "stock_move_lot_id_fkey"
+            columns: ["lot_id"]
+            isOneToOne: false
+            referencedRelation: "lot"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       supplier: {
         Row: {

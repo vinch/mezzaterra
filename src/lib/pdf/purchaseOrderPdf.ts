@@ -67,6 +67,9 @@ export type OrderPdfLanguage = keyof typeof translations;
 
 const LOCALES: Record<OrderPdfLanguage, string> = { fr: "fr-FR", en: "en-US", it: "it-IT" };
 
+/** Note que le réassort écrivait sur ses commandes avant 20261228122000 : elle ne regarde pas le fournisseur. */
+const OLD_REORDER_NOTE = "Réassort préparé depuis le tableau de bord";
+
 /** Bon de commande (ou devis tant qu'elle n'est pas confirmée) d'une commande fournisseur. Lève une erreur lisible. */
 export async function downloadOrderPdf(orderId: string, lang: OrderPdfLanguage): Promise<void> {
   const [{ data: order, error: orderError }, { data: items, error: itemsError }] = await Promise.all([
@@ -98,7 +101,7 @@ export async function downloadOrderPdf(orderId: string, lang: OrderPdfLanguage):
       ],
     });
   }
-  if (order.note) blocks.push({ gap: 15, lines: [{ text: `${t.note}: ${order.note}`, italic: true }] });
+  if (order.note && order.note !== OLD_REORDER_NOTE) blocks.push({ gap: 15, lines: [{ text: `${t.note}: ${order.note}`, italic: true }] });
 
   downloadLineItemsPdf({
     title,

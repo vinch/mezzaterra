@@ -10,7 +10,7 @@
   import { customerDisplayLabel, lastNameLike, namesakes } from "#lib/customerDisplay.ts";
   import type { Customer } from "#lib/types.ts";
   import { REVENUE_STATUSES, lineTotal, type SaleItemRow } from "#lib/analytics.ts";
-  import { daysUntil } from "#lib/dates.ts";
+  import { daysUntil, localIsoDate } from "#lib/dates.ts";
   import { mailtoHref } from "#lib/contact.ts";
   import { fetchLatestFeedback } from "#lib/live.ts";
   import { MAIN_ROBES, robePreference, lotLabel, lotLabelSelect, lotShortLabel, wineRobe } from "#lib/products.ts";
@@ -33,13 +33,15 @@
   import EmptyState from "#lib/ui/EmptyState.svelte";
   import StatusBadge from "#lib/ui/StatusBadge.svelte";
   import StyleDot from "#lib/ui/StyleDot.svelte";
-  import { IconDownload, IconGlasses, IconMerge, IconPencil, IconPlus, IconReceipt, IconSend, IconSparkle, IconTrash } from "#lib/ui/icons.ts";
+  import { IconDownload, IconGlasses, IconMailX, IconMerge, IconPencil, IconPlus, IconReceipt, IconSend, IconSparkle, IconTrash } from "#lib/ui/icons.ts";
   import Spinner from "#lib/ui/Spinner.svelte";
 
   const customerId = page.params.id ?? "";
 
   let loading = $state(true);
   let error = $state("");
+  /** Échec d'une action : la fiche reste affichée. */
+  let actionError = $state("");
   let customer = $state<any>(null);
   let sales = $state<any[]>([]);
   /* Par défaut, la plus récente d'abord (ordre du chargement). */
@@ -54,6 +56,9 @@
   let warnings = $state<string[]>([]);
   /** null : stock illisible, les suggestions (lots en stock) ne peuvent pas être calculées. */
   let stock = $state<Map<string, number> | null>(new Map());
+
+  /** Désinscription des campagnes : sa date, null s'il les reçoit, undefined sans email ou illisible. */
+  let unsubscribedAt = $state<string | null | undefined>(undefined);
 
   onMount(load);
 
@@ -102,7 +107,7 @@
       stock = iRes;
 
       if (customer) {
-        const [namesakeRes, latestFeedback] = await Promise.all([
+        const [namesakeRes, latestFeedback, unsubscribed] = await Promise.all([
           /* Simple signalement : en échec, la fiche s'affiche sans bandeau. */
           supabase.from("customer").select("*").ilike("last_name", lastNameLike(customer)).neq("id", customerId),
           customer.email
@@ -111,9 +116,14 @@
                 return [];
               })
             : [],
+          fetchUnsubscribedAt().catch((e) => {
+            warnings = [...warnings, `Inscription aux campagnes illisible : ${errorMessage(e)}`];
+            return undefined;
+          }),
         ]);
         sameLastName = namesakeRes.data || [];
         feedback = latestFeedback.filter((f) => f.rating || f.comment);
+        unsubscribedAt = unsubscribed;
       }
     } catch (e) {
       error = errorMessage(e);
@@ -231,6 +241,38 @@
     await goto("/manage/customers");
   }
 
+  /* Campagnes : l'adresse telle que la base et l'envoi la comparent (minuscules, sans espaces). */
+  let campaignEmail = $derived<string>((customer?.email ?? "").trim().toLowerCase());
+  let unsubscribeOpen = $state(false);
+
+  async function fetchUnsubscribedAt(): Promise<string | null | undefined> {
+    if (!campaignEmail) return undefined;
+    const { data, error: readErr } = await supabase
+      .from("email_recipient")
+      .select("unsubscribed_at")
+      .eq("email", campaignEmail)
+      .maybeSingle();
+    if (readErr) throw new Error(readErr.message);
+    return data?.unsubscribed_at ?? null;
+  }
+
+  /** Même désinscription que le lien des campagnes : le jeton de son adresse, puis unsubscribe_token. */
+  async function unsubscribe() {
+    actionError = "";
+    try {
+      const { data, error: tokenErr } = await supabase.rpc("campaign_recipients", { p_emails: [campaignEmail] });
+      if (tokenErr) throw new Error(tokenErr.message);
+      /* Pas de jeton : l'adresse est déjà désinscrite. */
+      if (data.length) {
+        const { data: done, error: e } = await supabase.rpc("unsubscribe_token", { p_token: data[0].token });
+        if (e || !done) throw new Error(e?.message || "adresse introuvable");
+      }
+      unsubscribedAt = await fetchUnsubscribedAt();
+    } catch (e) {
+      actionError = `Désinscription à vérifier : ${errorMessage(e)}`;
+    }
+  }
+
   /* Fusion avec une autre fiche (doublon) : la plus ancienne est gardée, l'autre supprimée. */
   let sameName = $derived(customer ? namesakes(customer, sameLastName) : []);
   let mergeOpen = $state(false);
@@ -287,12 +329,15 @@
   }
 
   function customerSummary(c: Customer): string {
-    return [`Client depuis le ${formatDate(c.created_at)}`, c.email, c.phone_number].filter(Boolean).join(" · ");
+    return [`Client depuis le ${formatDate(localIsoDate(c.created_at))}`, c.email, c.phone_number].filter(Boolean).join(" · ");
   }
 
   let menuItems = $derived([
     { label: "Modifier", icon: IconPencil, href: `/manage/customers?edit=${customerId}` },
     { label: "Fusionner avec un autre client…", icon: IconMerge, onSelect: () => openMerge() },
+    ...(campaignEmail && !unsubscribedAt
+      ? [{ label: "Désinscrire des campagnes…", icon: IconMailX, onSelect: () => (unsubscribeOpen = true) }]
+      : []),
     { label: "Supprimer…", icon: IconTrash, danger: true, separator: true, onSelect: () => (confirmOpen = true) },
   ]);
 </script>
@@ -303,7 +348,7 @@
 
 <ManagePageShell
   title={customer ? `${customer.first_name} ${customer.last_name}`.trim() : "Client"}
-  subtitle={customer ? [`Client depuis le ${formatDate(customer.created_at)}`, customer.company_name, customer.city].filter(Boolean).join(" · ") : ""}
+  subtitle={customer ? [`Client depuis le ${formatDate(localIsoDate(customer.created_at))}`, customer.company_name, customer.city].filter(Boolean).join(" · ") : ""}
   back={{ href: "/manage/customers", label: "Clients" }}
 >
   {#snippet actions()}
@@ -323,6 +368,7 @@
   {:else if !customer}
     <EmptyState title="Client introuvable" text="Il a peut-être été supprimé." />
   {:else}
+    {#if actionError}<div class="error-message" role="alert">{actionError}</div>{/if}
     {#each warnings as w}<div class="error-message" role="alert">{w}</div>{/each}
     {#each sameName as other (other.id)}
       <div class="namesake">
@@ -341,6 +387,10 @@
       <Card title="Coordonnées" id="coords">
         <dl class="coords">
           {#if customer.email}<dt>Email</dt><dd><a href={mailtoHref(customer.email)}>{customer.email}</a></dd>{/if}
+          {#if unsubscribedAt !== undefined}
+            <dt>Campagnes</dt>
+            <dd>{unsubscribedAt ? `Désinscrit le ${formatDate(localIsoDate(unsubscribedAt))}` : "Peut en recevoir"}</dd>
+          {/if}
           {#if customer.phone_number}<dt>Téléphone</dt><dd><a href="tel:{customer.phone_number.replace(/\s/g, '')}">{customer.phone_number}</a></dd>{/if}
           {#if customer.company_name}<dt>Société</dt><dd>{customer.company_name}{customer.vat ? ` · TVA ${customer.vat}` : ""}</dd>{/if}
           {#if customer.city || customer.address_line_1}
@@ -350,7 +400,7 @@
               {[customer.zip_code, customer.city].filter(Boolean).join(" ")}{customer.country?.name ? ` · ${customer.country.name}` : ""}
             </dd>
           {/if}
-          <dt>Client depuis</dt><dd>{formatDate(customer.created_at)}</dd>
+          <dt>Client depuis</dt><dd>{formatDate(localIsoDate(customer.created_at))}</dd>
         </dl>
       </Card>
 
@@ -546,6 +596,14 @@
     ? `${customer.first_name} ${customer.last_name} sera supprimé de vos clients. ${sales.length ? `Il a ${sales.length} vente(s) : la suppression sera refusée par la base si elles y sont liées.` : "Aucune vente n’est liée à ce client."}`
     : ""}
   onconfirm={deleteCustomer}
+/>
+
+<ConfirmDialog
+  bind:open={unsubscribeOpen}
+  title="Désinscrire ce client des campagnes ?"
+  confirmLabel="Oui, désinscrire"
+  message={`${campaignEmail} ne recevra plus aucune campagne, sauf s’il se réinscrit sur l’accueil du site. Sa fiche et ses ventes ne changent pas.`}
+  action={unsubscribe}
 />
 
 <Modal open={mergeOpen} title="Fusionner avec un autre client" maxWidth={520} onclose={() => !merging && (mergeOpen = false)}>

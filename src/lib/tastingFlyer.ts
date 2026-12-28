@@ -23,9 +23,10 @@ export type FlyerAssets = {
 export type FlyerOptions = {
   /** Date ISO `YYYY-MM-DD`. */
   date: string;
-  /** Heure `HH:MM`. */
-  time: string;
-  price: number;
+  /** Heure `HH:MM` ; absente, le visuel n'en montre pas. */
+  time: string | null;
+  /** Prix par personne ; `null` (inconnu) : le visuel n'en montre pas. */
+  price: number | null;
 };
 
 const WEEKDAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
@@ -45,7 +46,7 @@ const MONTHS = [
 ];
 
 /** « Vendredi 16 octobre à 18h30 » (« 1er » pour le premier du mois, « 18h » si minutes nulles). */
-export function formatFlyerDate(date: string, time: string): string {
+export function formatFlyerDate(date: string, time: string | null): string {
   const [y, m, d] = date.split("-").map(Number);
   if (!y || !m || !d) return "";
   const weekday = WEEKDAYS[new Date(y, m - 1, d).getDay()];
@@ -135,8 +136,9 @@ export function drawTastingFlyer(
   centeredText(ctx, "accompagnés de fromages et charcuteries.", 911, 500, 35.5, TEAL);
   divider(ctx, 964.5);
 
-  centeredText(ctx, formatFlyerPrice(options.price), 1056, 700, 53.4, TEAL);
-  centeredText(ctx, "Places limitées – réservation obligatoire.", 1100, 400, 27.1, TEAL_LIGHT);
+  if (options.price != null) centeredText(ctx, formatFlyerPrice(options.price), 1056, 700, 53.4, TEAL);
+  /* Sans prix, la phrase se centre entre les deux filets. */
+  centeredText(ctx, "Places limitées – réservation obligatoire.", options.price != null ? 1100 : 1068, 400, 27.1, TEAL_LIGHT);
   divider(ctx, 1153.5);
 
   ctx.drawImage(assets.pin, 148, 1191);
