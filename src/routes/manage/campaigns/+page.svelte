@@ -303,6 +303,7 @@
   let canSend = $derived(!!subject.trim() && !!message.trim() && plan.total > 0 && audienceReady);
 
   const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+  let problems = $derived(!!report && report.failures.length + report.uncertain.length > 0);
   function reportText(r: CampaignReport): string {
     const parts = [plural(r.sent, "email envoyé", "emails envoyés")];
     if (r.unsubscribed.length) parts.push(plural(r.unsubscribed.length, "désinscrit exclu", "désinscrits exclus"));
@@ -327,15 +328,15 @@
   {:else}
     {#if error}<div class="error-message" role="alert">{error}</div>{/if}
     {#if report}
-      <div class="success-message" role="status">{reportText(report)}</div>
-      {#if report.failures.length || report.uncertain.length}
+      {#if report.sent || !(error || problems)}<div class="success-message" role="status">{reportText(report)}</div>{/if}
+      {#if problems}
         <div class="warning-message" role="alert">
           <ul class="failures">
             {#each report.failures as f}
-              <li><strong>Pas envoyé</strong> à {addressList(f.emails)} : {f.reason}.</li>
+              <li><strong>Pas envoyé</strong> à {addressList(f.emails)} ({f.reason}).</li>
             {/each}
             {#each report.uncertain as f}
-              <li><strong>Peut-être envoyé</strong> à {addressList(f.emails)} : {f.reason}.</li>
+              <li><strong>Peut-être envoyé</strong> à {addressList(f.emails)} ({f.reason}).</li>
             {/each}
           </ul>
         </div>
@@ -431,14 +432,14 @@
             </p>
           {/if}
           <div class="fallback">
-            <Button onclick={copyAddresses} disabled={!recipients.length}>
+            <Button onclick={copyAddresses} disabled={!recipients.length || !audienceReady}>
               {copied === "emails" ? "Copié ✓" : "Copier les adresses"}
             </Button>
             <Button onclick={() => copy(message, "message")}>
               {copied === "message" ? "Copié ✓" : "Copier le message"}
             </Button>
             {#if mailtoUsable && recipients.length}
-              <Button onclick={openMailbox}>Ouvrir ma messagerie (Cci)</Button>
+              <Button onclick={openMailbox} disabled={!audienceReady}>Ouvrir ma messagerie (Cci)</Button>
             {/if}
           </div>
         </div>
@@ -483,6 +484,8 @@
   }
 
   .indent {
+    display: grid;
+    gap: 6px;
     margin-left: 26px;
   }
 

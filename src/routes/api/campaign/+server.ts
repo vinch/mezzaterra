@@ -83,6 +83,7 @@ async function sendOnce(path: "/emails" | "/emails/batch", payload: unknown, key
 /** Motif affiché dans la gestion. */
 function failureReason(status: number | null, body: string): string {
   if (status === null) return "Resend n’a pas répondu";
+  if (status >= 500) return `Resend est momentanément en panne (${status})`;
   if (body.includes("daily_quota_exceeded")) return "quota d’emails du jour atteint chez Resend";
   if (body.includes("monthly_quota_exceeded")) return "quota d’emails du mois atteint chez Resend";
   let message = body.slice(0, 200);
@@ -91,7 +92,7 @@ function failureReason(status: number | null, body: string): string {
   } catch {
     /* Corps qui n'est pas du JSON (page d'erreur) : tel quel. */
   }
-  return `réponse de Resend : ${message || "aucun détail"} (${status})`;
+  return `refusé par Resend, « ${message || status} »`;
 }
 
 /** Client Supabase de l'admin qui appelle (son jeton) ; lève 401/403 s'il n'est pas admin. */
