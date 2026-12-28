@@ -1,2 +1,5 @@
 allowBuilds:
   core-js: false
+# Un Node autre que celui de `engines` (package.json) refuse d'installer. Ici et pas dans `.npmrc`, que
+# pnpm 11 ne lit plus pour ce réglage : il ne donnait qu'un avertissement.
+engineStrict: true
