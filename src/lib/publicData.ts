@@ -1,4 +1,5 @@
 import { error as httpError } from "@sveltejs/kit";
+import { timeoutSignal } from "./async";
 import { fetchAllRows, supabase } from "./supabase";
 import { LOT_PUBLIC_SELECT } from "./products";
 import { DEFAULT_KIND, PRODUCT_KIND_LIST, type ProductKind } from "./productKinds";
@@ -152,7 +153,7 @@ const lotsOf = (links: any[] | null): any[] => (links || []).map((l) => l.lot).f
 /** Déroulé à jour d'une dégustation déjà affichée ; null si la lecture échoue (on garde alors l'ancien). */
 export async function fetchTastingLots(tastingId: string): Promise<any[] | null> {
   try {
-    const { data, error } = await tastingLots(tastingId);
+    const { data, error } = await tastingLots(tastingId).abortSignal(timeoutSignal(8000));
     return error ? null : lotsOf(data);
   } catch {
     return null;

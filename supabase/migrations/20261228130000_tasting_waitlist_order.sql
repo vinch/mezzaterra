@@ -16,9 +16,15 @@ LANGUAGE sql
 STABLE
 SET search_path = public
 AS $$
-  SELECT coalesce(sum(seats), 0)::integer
-  FROM tasting_registration
-  WHERE tasting_id = p_tasting_id AND status = 'waitlist' AND seats <= p_free;
+  -- Ajoutée depuis à la main aux participants, une personne en attente a déjà sa place.
+  SELECT coalesce(sum(r.seats), 0)::integer
+  FROM tasting_registration r
+  WHERE r.tasting_id = p_tasting_id AND r.status = 'waitlist' AND r.seats <= p_free
+    AND NOT EXISTS (
+      SELECT 1 FROM tasting_customer tc
+      WHERE tc.tasting_id = p_tasting_id
+        AND tc.customer_id = registration_customer_match(p_tasting_id, r.first_name, r.last_name, r.email)
+    );
 $$;
 
 -- Interne, comme tasting_seats_taken : appelée par les fonctions SECURITY DEFINER ci-dessous.
@@ -115,7 +121,8 @@ BEGIN
   v_status := 'confirmed';
   IF v_capacity IS NOT NULL THEN
     v_free := v_capacity - tasting_seats_taken(p_tasting_id);
-    IF v_after - v_before > v_free - tasting_seats_held(p_tasting_id, v_free) THEN
+    -- Aucune place en plus (participant ajouté à la main qui réserve la sienne) : rien n'est pris à la file.
+    IF v_after - v_before > least(v_free, greatest(v_free - tasting_seats_held(p_tasting_id, v_free), 0)) THEN
       v_status := 'waitlist';
     END IF;
   END IF;

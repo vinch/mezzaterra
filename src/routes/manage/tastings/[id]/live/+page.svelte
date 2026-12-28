@@ -206,7 +206,8 @@
     await wait(1000);
     await followHost();
     if (heard !== current?.id) {
-      await wait(3000);
+      /* Plus long que le délai d'une écriture : l'autre animateur est peut-être sur un wifi lent. */
+      await wait(10_000);
       if ((await followHost()) && heard !== current?.id) announce();
     }
     heard = null;
@@ -221,7 +222,8 @@
     position = next;
     if (!live) return;
     announce();
-    void host.save();
+    /* Redit une fois enregistré : l'autre appareil, qui se fie à la base, a pu le contredire entre-temps. */
+    void host.save().then((saved) => saved && announce());
   }
 
   /** Places prises (participants et réservations en ligne, comptés par la base). */
@@ -345,7 +347,11 @@
 
   async function createSale(w: WishRequest) {
     if (!(await stockConfirm.confirm(w))) return;
-    await createSaleFromWish(w, tastingTitle(tasting));
+    /* Relevé à jour aussi en cas de refus : la demande a changé ou a été traitée ailleurs. */
+    await createSaleFromWish(w, tastingTitle(tasting)).catch(async (e) => {
+      await refresh();
+      throw e;
+    });
   }
 
   async function copyLink() {

@@ -178,9 +178,12 @@
     if (follow) goTo(next, false);
   }
 
-  /** Nouveau déroulé : chaque repère reste sur son produit, pas sur son rang. */
+  /** Nouveau déroulé : chaque repère reste sur son produit ; s'il a été retiré, sur le précédent encore là. */
   function replaceLots(fresh: any[]) {
-    const rank = (i: number) => fresh.findIndex((l) => l.id === lots[i]?.id);
+    const rank = (i: number): number => {
+      const at = fresh.findIndex((l) => l.id === lots[i]?.id);
+      return at < 0 && i > 0 ? rank(i - 1) : at;
+    };
     const [shown, served, host] = [rank(index), rank(maxServed), hostPosition == null ? -1 : rank(hostPosition)];
     lots = fresh;
     index = Math.max(0, shown);

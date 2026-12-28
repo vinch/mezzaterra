@@ -139,7 +139,15 @@ export async function createSaleFromWish(wish: WishRequest, tastingName?: string
   if (!items.length) throw new Error("La demande ne contient aucun produit.");
   if (wish.sale_id) throw new Error("Cette demande a déjà donné une vente : ignorez-la.");
 
-  const lots = await wishLots(items.map((i) => i.lot_id));
+  const [{ data: fresh, error: wishError }, lots] = await Promise.all([
+    supabase.from("wish_request").select("items").eq("id", wish.id).maybeSingle(),
+    wishLots(items.map((i) => i.lot_id)),
+  ]);
+  if (wishError) throw new Error(wishError.message);
+  /* L'invité peut renvoyer sa commande tant qu'elle n'est pas traitée : on ne vend pas l'ancienne. */
+  if (JSON.stringify(wishItems(fresh?.items)) !== JSON.stringify(items)) {
+    throw new Error("L’invité vient de modifier sa commande : vérifiez-la, puis créez la vente.");
+  }
   const unpriced = items.filter((i) => !(Number(lots.get(i.lot_id)?.price) > 0));
   if (unpriced.length) {
     const names = unpriced.map((i) => (lots.has(i.lot_id) ? lotLabel(lots.get(i.lot_id)) : "un produit supprimé"));

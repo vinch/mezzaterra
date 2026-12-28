@@ -20,6 +20,8 @@ DECLARE
   v_id uuid;
   v_wish wish_request;
   v_key uuid := p_request_key;
+  v_known uuid;
+  v_reduced constant text := 'A ensuite réduit sa commande sur son téléphone : à voir avec lui.';
 BEGIN
   IF p_tasting_id IS NULL OR p_guest_id IS NULL THEN
     RAISE EXCEPTION 'Dégustation ou invité manquant.';
@@ -53,42 +55,62 @@ BEGIN
 
   -- Confirmation déjà reçue (réponse perdue puis nouvel essai, double clic, enregistrement qui la suit) :
   -- le téléphone garde sa clé tant qu'il n'a pas la réponse, même si l'invité change son panier.
-  IF v_key IS NOT NULL THEN
+  -- Une demande déjà traitée a une suite, dont la clé se déduit de la sienne : elle se retrouve pareil.
+  WHILE v_key IS NOT NULL LOOP
     SELECT * INTO v_wish FROM wish_request w WHERE w.request_key = v_key FOR UPDATE;
-    IF v_wish.id IS NOT NULL AND v_wish.tasting_id = p_tasting_id AND v_wish.guest_id = p_guest_id THEN
-      -- Pas encore traitée : la même demande, avec les coordonnées à jour. Une nouvelle confirmation la
-      -- remplace par le panier du moment ; un simple enregistrement ne change rien à ce qui est commandé.
-      IF v_wish.status = 'new' THEN
-        UPDATE wish_request SET
-          first_name = coalesce(nullif(left(trim(coalesce(p_first_name, '')), 120), ''), first_name),
-          last_name = coalesce(nullif(left(trim(coalesce(p_last_name, '')), 120), ''), last_name),
-          email = coalesce(nullif(left(lower(trim(coalesce(p_email, ''))), 200), ''), email),
-          phone = coalesce(nullif(left(trim(coalesce(p_phone, '')), 60), ''), phone),
-          items = CASE WHEN v_confirm AND jsonb_array_length(v_items) > 0 THEN v_items ELSE items END
-        WHERE id = v_wish.id;
-        v_items := '[]'::jsonb;
-      ELSE
-        -- Déjà transformée en vente (ou ignorée) : seules les bouteilles en plus font une nouvelle demande.
-        SELECT coalesce(jsonb_agg(jsonb_build_object('lot_id', d.lot_id, 'quantity', d.qty) ORDER BY d.lot_id), '[]'::jsonb)
-        INTO v_items
-        FROM (
-          SELECT n ->> 'lot_id' AS lot_id,
-            (n ->> 'quantity')::int - coalesce((
-              SELECT sum((o ->> 'quantity')::int) FROM jsonb_array_elements(v_wish.items) o WHERE o ->> 'lot_id' = n ->> 'lot_id'
-            ), 0) AS qty
-          FROM jsonb_array_elements(v_items) n
-        ) d
-        WHERE d.qty > 0;
-      END IF;
-      IF NOT v_confirm OR jsonb_array_length(v_items) = 0 THEN
-        DELETE FROM live_preorder WHERE tasting_id = p_tasting_id AND guest_id = p_guest_id;
-        RETURN v_wish.id;
-      END IF;
-    END IF;
-    -- Clé déjà prise (demande traitée, ou cas anormal) : la nouvelle demande s'en passe.
-    IF v_wish.id IS NOT NULL THEN
+    EXIT WHEN NOT FOUND;
+    -- Clé d'un autre invité (cas anormal) : la nouvelle demande s'en passe.
+    IF v_wish.tasting_id IS DISTINCT FROM p_tasting_id OR v_wish.guest_id IS DISTINCT FROM p_guest_id THEN
       v_key := NULL;
+      EXIT;
     END IF;
+    v_known := v_wish.id;
+
+    -- Pas encore traitée : la même demande, avec les coordonnées à jour. Une nouvelle confirmation la
+    -- remplace par le panier du moment ; un simple enregistrement ne change rien à ce qui est commandé.
+    IF v_wish.status = 'new' THEN
+      UPDATE wish_request SET
+        first_name = coalesce(nullif(left(trim(coalesce(p_first_name, '')), 120), ''), first_name),
+        last_name = coalesce(nullif(left(trim(coalesce(p_last_name, '')), 120), ''), last_name),
+        email = coalesce(nullif(left(lower(trim(coalesce(p_email, ''))), 200), ''), email),
+        phone = coalesce(nullif(left(trim(coalesce(p_phone, '')), 60), ''), phone),
+        items = CASE WHEN v_confirm AND jsonb_array_length(v_items) > 0 THEN v_items ELSE items END
+      WHERE id = v_wish.id;
+      v_items := '[]'::jsonb;
+      EXIT;
+    END IF;
+
+    IF v_wish.status = 'done' THEN
+      -- Devenue une vente : seules les bouteilles en plus font une nouvelle demande. Moins de bouteilles :
+      -- la vente ne change pas toute seule, l'animateur le lit sur la demande.
+      IF v_confirm AND coalesce(v_wish.message, '') NOT LIKE '%' || v_reduced || '%' AND EXISTS (
+        SELECT 1 FROM jsonb_array_elements(v_wish.items) o
+        WHERE (o ->> 'quantity')::int > coalesce((
+          SELECT sum((n ->> 'quantity')::int) FROM jsonb_array_elements(v_items) n WHERE n ->> 'lot_id' = o ->> 'lot_id'
+        ), 0)
+      ) THEN
+        UPDATE wish_request SET message = concat_ws(' — ', message, v_reduced) WHERE id = v_wish.id;
+      END IF;
+      SELECT coalesce(jsonb_agg(jsonb_build_object('lot_id', d.lot_id, 'quantity', d.qty) ORDER BY d.lot_id), '[]'::jsonb)
+      INTO v_items
+      FROM (
+        SELECT n ->> 'lot_id' AS lot_id,
+          (n ->> 'quantity')::int - coalesce((
+            SELECT sum((o ->> 'quantity')::int) FROM jsonb_array_elements(v_wish.items) o WHERE o ->> 'lot_id' = n ->> 'lot_id'
+          ), 0) AS qty
+        FROM jsonb_array_elements(v_items) n
+      ) d
+      WHERE d.qty > 0;
+    ELSIF v_wish.items = v_items THEN
+      -- Ignorée par la gestion : la même commande renvoyée ne revient pas, une autre repart entière.
+      v_items := '[]'::jsonb;
+    END IF;
+    EXIT WHEN jsonb_array_length(v_items) = 0;
+    v_key := md5(v_key::text || ' suite')::uuid;
+  END LOOP;
+  IF v_known IS NOT NULL AND (NOT v_confirm OR jsonb_array_length(v_items) = 0) THEN
+    DELETE FROM live_preorder WHERE tasting_id = p_tasting_id AND guest_id = p_guest_id;
+    RETURN v_known;
   END IF;
   -- Comme les notes, une pré-commande ne s'enregistre qu'autour de la soirée : pas de lignes laissées
   -- dans Piloter par n'importe qui à n'importe quelle date. La confirmation, elle, reste possible après.

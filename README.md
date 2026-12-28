@@ -233,8 +233,8 @@ dernières de côté le temps du déploiement) :
   d'attente (`tasting_seats_held`, ceux qui tiennent dans les places libres) ; `tasting_availability` les
   retire de `seats_left`, et qui attend déjà reçoit « waitlist ». Confirmer ou « Retirer » dans Piloter.
 - `20261228131000_live_order_replace.sql` (avant, obligatoire) : une confirmation de soirée renvoyée avec la
-  même clé remplace la demande encore à traiter au lieu d'en créer une seconde ; pas de commande avant le
-  jour de la dégustation.
+  même clé remplace la demande encore à traiter au lieu d'en créer une seconde ; déjà vendue, seules les
+  bouteilles en plus font une nouvelle demande. Pas de commande avant le jour de la dégustation.
 - `20261228132000_tasting_live_position_follow.sql` (avant) : programme modifié pendant la soirée,
   `live_position` reste sur le produit servi.
 - `20261228133000_tasting_feedback_lot_check.sql` (avant) : une note n'est acceptée que sur un produit de

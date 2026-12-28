@@ -1,6 +1,7 @@
 import { browser } from "$app/env";
 import { updated } from "$app/state";
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { timeoutSignal } from "./async";
 import { escapeLike, fetchAllRows, supabase } from "./supabase";
 import { readLocal, writeLocal } from "./storage";
 
@@ -118,16 +119,6 @@ const feedbackDirty = perTasting<Record<string, true>>("mz-ratings-dirty", (v) =
 /** Position valide dans un déroulé de `count` produits (0 si vide). */
 export function clampPosition(p: number, count: number): number {
   return Math.max(0, Math.min(Math.max(0, count - 1), Math.round(p)));
-}
-
-/**
- * Abandonne une requête restée sans réponse : sur un mauvais wifi, elle bloquerait les suivantes.
- * (`AbortSignal.timeout` manque aux vieux téléphones.)
- */
-function timeoutSignal(ms: number): AbortSignal {
-  const controller = new AbortController();
-  setTimeout(() => controller.abort(), ms);
-  return controller.signal;
 }
 
 /** Coupure que rien ne signale (wifi saturé) : nouvel essai tant que la page est ouverte. */
@@ -442,6 +433,9 @@ export function createHostPosition(
   let known = new Set<string>();
   /** Change à chaque enregistrement : une lecture commencée avant n'est plus bonne. */
   let saves = 0;
+  /** Lectures numérotées : une réponse en retard sur une lecture plus récente ne compte plus. */
+  let reads = 0;
+  let lastRead = 0;
   let writing = false;
 
   const programme = (row: { tasting_lot: { lot_id: string; order: number }[] }) =>
@@ -464,22 +458,25 @@ export function createHostPosition(
     }
   }
 
-  /** Enregistre la position affichée ; une écriture à la fois, la dernière position gagne. */
-  async function save() {
+  /** Enregistre la position affichée ; une écriture à la fois, la dernière position gagne. Vrai si c'est fait. */
+  async function save(): Promise<boolean> {
     saves++;
-    if (writing) return;
+    if (writing) return false;
     writing = true;
     let position: number;
+    let saved: boolean;
     do {
       position = view.position();
       const lotId = view.lotIds()[position];
       known.add(lotId);
       const written = await write(position);
-      if (written === lotId) known = new Set([lotId]);
+      saved = written === lotId;
+      if (saved) known = new Set([lotId]);
       /* Déroulé changé entre-temps : ce rang est un autre produit, `check` corrigera. */
       else if (written) known.add(written);
     } while (position !== view.position());
     writing = false;
+    return saved;
   }
 
   return {
@@ -495,6 +492,8 @@ export function createHostPosition(
     async check(): Promise<boolean> {
       if (writing) return false;
       const at = saves;
+      const read = ++reads;
+      const stale = () => at !== saves || read < lastRead;
       try {
         const { data } = await supabase
           .from("tasting")
@@ -503,20 +502,21 @@ export function createHostPosition(
           .abortSignal(timeoutSignal(4000))
           .maybeSingle();
         const ids = data ? programme(data) : [];
-        if (!data || !ids.length || at !== saves) return false;
+        if (!data || !ids.length || stale()) return false;
+        lastRead = read;
 
         let lots: { id: string }[] | null = null;
         if (ids.join() !== view.lotIds().join()) {
           lots = await view.loadLots();
-          if (lots?.map((l) => l.id).join() !== ids.join() || at !== saves) return false;
+          if (lots?.map((l) => l.id).join() !== ids.join() || stale()) return false;
         }
 
         const mine = view.lotIds()[view.position()];
         const stored = ids[clampPosition(data.live_position ?? 0, ids.length)];
         const keep = known.has(stored) && ids.includes(mine);
         view.show(ids.indexOf(keep ? mine : stored), lots);
-        if (!keep) known = new Set([stored]);
-        else if (mine !== stored) void save();
+        if (keep && mine !== stored) void save();
+        else known = new Set([stored]);
         return !keep || mine === stored;
       } catch {
         return false;
