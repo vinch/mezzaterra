@@ -80,6 +80,9 @@
     formOpen = true;
   }
 
+  /** Transport livré : son stock est entré, seuls le prix (la facture arrive souvent après) et la note changent encore. */
+  let priceOnly = $derived(editingTransport?.status === "delivered");
+
   function openEditModal(transport: any) {
     error = "";
     editingTransport = transport;
@@ -117,18 +120,18 @@
       return;
     }
 
+    /* 0 € reste 0 € (transport gratuit) ; vide = prix inconnu. */
+    const priceAndNote = { price: toNumberOrNull(formData.price), note: formData.note || null };
     const transportData = {
       transporter_id: formData.transporter_id,
       departure_date: formData.departure_date || null,
       arrival_date: formData.arrival_date || null,
       pallets_number: formData.pallets_number ? parseInt(formData.pallets_number) : null,
-      /* 0 € reste 0 € (transport gratuit) ; vide = prix inconnu. */
-      price: toNumberOrNull(formData.price),
-      note: formData.note || null,
+      ...priceAndNote,
     };
 
     const { error: saveError } = editingTransport
-      ? await supabase.from("transport").update(transportData).eq("id", editingTransport.id)
+      ? await supabase.from("transport").update(priceOnly ? priceAndNote : transportData).eq("id", editingTransport.id)
       : await supabase.from("transport").insert({ ...transportData, status: "pending" });
 
     if (saveError) {
@@ -255,10 +258,14 @@
     await refreshAll();
   }
 
-  /** Livré ou annulé : seul le détail reste. */
+  /** Livré ou annulé : seul le détail reste, et le prix d'un transport livré. */
   function rowItems(transport: any): MenuItem[] {
     if (!isEditable("transport", transport.status)) {
-      return [{ label: "Voir le détail", icon: IconEye, onSelect: () => openDetailsModal(transport) }];
+      const items: MenuItem[] = [{ label: "Voir le détail", icon: IconEye, onSelect: () => openDetailsModal(transport) }];
+      if (transport.status === "delivered") {
+        items.push({ label: "Modifier le prix et la note", icon: IconPencil, onSelect: () => openEditModal(transport) });
+      }
+      return items;
     }
     return [
       { label: "Associer des commandes", icon: IconClipboard, onSelect: () => openOrdersModal(transport) },
@@ -335,7 +342,9 @@
 <ConfirmDialog
   bind:open={deliverOpen}
   title="Marquer ce transport comme livré ?"
-  message="Cette action va créer des mouvements de stock pour tous les produits des commandes associées."
+  message={deliverTarget?.order_count
+    ? "Cette action va créer des mouvements de stock pour tous les produits des commandes associées."
+    : "Aucune commande n’est associée à ce transport : aucune bouteille n’entrera en stock, et le statut « Livré » est définitif. Pour faire entrer le stock, annulez et associez d’abord les commandes."}
   confirmLabel="Oui, marquer comme livré"
   tone="primary"
   action={() => setTransportStatus(deliverTarget.id, "delivered")}
@@ -349,13 +358,13 @@
 />
 
 <!-- Création / modification -->
-<Modal open={formOpen} title={editingTransport ? "Modifier le transport" : "Nouveau transport"} onclose={closeForm}>
+<Modal open={formOpen} title={priceOnly ? "Prix et note du transport" : editingTransport ? "Modifier le transport" : "Nouveau transport"} onclose={closeForm}>
   <form id="transport-form" class="transport-form" onsubmit={preventDefault(submitForm)}>
     {#if error}
       <div class="error-message" role="alert">{error}</div>
     {/if}
     <Field id="transport-transporter" label="Transporteur" required>
-      <Select id="transport-transporter" bind:value={formData.transporter_id} required>
+      <Select id="transport-transporter" bind:value={formData.transporter_id} required disabled={priceOnly}>
         <option value="">Sélectionner un transporteur</option>
         {#each transporters as transporter}
           <option value={transporter.id}>{transporter.name}</option>
@@ -364,13 +373,13 @@
     </Field>
     <div class="ui-grid-2">
       <Field id="transport-departure" label="Date de départ">
-        <input id="transport-departure" class="ui-control" type="date" bind:value={formData.departure_date} />
+        <input id="transport-departure" class="ui-control" type="date" bind:value={formData.departure_date} disabled={priceOnly} />
       </Field>
       <Field id="transport-arrival" label="Date d’arrivée">
-        <input id="transport-arrival" class="ui-control" type="date" bind:value={formData.arrival_date} />
+        <input id="transport-arrival" class="ui-control" type="date" bind:value={formData.arrival_date} disabled={priceOnly} />
       </Field>
       <Field id="transport-pallets" label="Nombre de palettes">
-        <input id="transport-pallets" class="ui-control" type="number" inputmode="numeric" bind:value={formData.pallets_number} />
+        <input id="transport-pallets" class="ui-control" type="number" inputmode="numeric" bind:value={formData.pallets_number} disabled={priceOnly} />
       </Field>
       <Field id="transport-price" label="Prix">
         <input id="transport-price" class="ui-control" type="number" step="0.01" inputmode="decimal" bind:value={formData.price} />
