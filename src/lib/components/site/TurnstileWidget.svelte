@@ -21,8 +21,14 @@
     return new Promise((resolve, reject) => {
       const existing = document.querySelector<HTMLScriptElement>("script[data-turnstile]");
       const script = existing ?? document.createElement("script");
-      script.addEventListener("load", () => resolve(), { once: true });
-      script.addEventListener("error", () => reject(), { once: true });
+      /* Balise en échec, ou vidée par un bloqueur, retirée : le prochain widget la recharge, au lieu de
+         l'attendre pour rien. */
+      const failed = () => {
+        script.remove();
+        reject();
+      };
+      script.addEventListener("load", () => (turnstile() ? resolve() : failed()), { once: true });
+      script.addEventListener("error", failed, { once: true });
       if (!existing) {
         script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
         script.async = true;
@@ -43,12 +49,20 @@
     token?: string;
     /** Le script Cloudflare n'a pas pu se charger. */
     onloaderror?: () => void;
+    /** Défi réussi, `token` rempli. */
+    ontoken?: () => void;
+    /** Défi en échec, ou navigateur refusé par Cloudflare. */
+    onfail?: () => void;
+    /** N'apparaît que si Cloudflare demande une action au visiteur. */
+    discreet?: boolean;
   }
 
-  let { action, token = $bindable(""), onloaderror }: Props = $props();
+  let { action, token = $bindable(""), onloaderror, ontoken, onfail, discreet = false }: Props = $props();
 
   let el = $state<HTMLDivElement>();
   let id: string | null = null;
+  /** Cloudflare demande une action au visiteur. */
+  let asking = $state(false);
 
   onMount(async () => {
     if (!siteKey) return;
@@ -63,12 +77,23 @@
       sitekey: siteKey,
       language: "fr",
       theme: "light",
+      appearance: discreet ? "interaction-only" : "always",
       action,
-      callback: (t: string) => (token = t),
+      callback: (t: string) => {
+        token = t;
+        ontoken?.();
+      },
+      "before-interactive-callback": () => (asking = true),
       "expired-callback": () => (token = ""),
-      "error-callback": () => (token = ""),
+      "error-callback": failed,
+      "unsupported-callback": failed,
     });
   });
+
+  function failed() {
+    token = "";
+    onfail?.();
+  }
 
   onDestroy(() => {
     if (id && typeof window !== "undefined") turnstile()?.remove(id);
@@ -82,11 +107,19 @@
 </script>
 
 {#if siteKey}
-  <div class="turnstile" bind:this={el}></div>
+  <div class={["turnstile", { discreet, asking }]} bind:this={el}></div>
 {/if}
 
 <style>
   .turnstile {
     min-height: 65px;
+  }
+
+  .turnstile.discreet {
+    min-height: 0;
+  }
+
+  .turnstile.discreet.asking {
+    margin-top: 1rem;
   }
 </style>

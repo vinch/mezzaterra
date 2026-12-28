@@ -281,6 +281,10 @@ Stripe, secret du webhook et clé `service_role` présents, et pas de clé de te
 (`paymentBlocker`). Gestion → Boutique en ligne affiche alors la raison et
 désactive « En ligne » ; si ce mode était déjà choisi, la boutique est montrée comme fermée.
 
+`20261228160000_newsletter_server_only.sql` : `email_subscriber` n'est plus ouverte à la clé publique ;
+l'inscription de l'accueil passe par `/api/newsletter`, avec le CAPTCHA Turnstile. À appliquer **après** le
+déploiement du code, une fois `SUPABASE_SERVICE_ROLE_KEY` vérifiée sur Vercel.
+
 ```sh
 supabase link --project-ref wmerreifcpttrhxwmkmn
 supabase db push

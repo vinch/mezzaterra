@@ -74,7 +74,6 @@
     bottles: 0,
     stockValue: 0,
     unvaluedLots: 0,
-    lowCount: 0,
     products: 0,
     lots: 0,
     customers: 0,
@@ -153,7 +152,6 @@
         bottles: inStock.reduce((s, q) => s + q, 0),
         stockValue: ds.lots.reduce((s, v) => s + (costValue(v, Math.max(0, ds.stock.get(v.id) ?? 0)) ?? 0), 0),
         unvaluedLots: lotsInStock.filter((v) => costValue(v, 1) == null).length,
-        lowCount: inStock.filter((q) => q <= LOW_STOCK).length,
         products: productsRes.count ?? 0,
         lots: ds.lots.length,
         customers: customersRes.count ?? 0,
@@ -163,11 +161,11 @@
       const stats = lotStats(ds, lines);
       months = monthlyRevenue(ds);
       soldLots = stats.filter((s) => s.sold > 0);
-      /* Réassort : jamais pour un lot « plus jamais disponible ». */
-      const reorderable = stats.filter((s) => !isDiscontinued(s.lot));
-      outOfStock = reorderable.filter((s) => s.stock <= 0 && s.sold > 0).sort((a, b) => b.sold - a.sold);
-      lowStock = reorderable.filter((s) => s.stock > 0 && s.stock <= LOW_STOCK).sort((a, b) => a.stock - b.stock || b.sold - a.sold);
-      dormant = stats
+      /* Réassort et stock dormant : jamais un lot « plus jamais disponible ». */
+      const available = stats.filter((s) => !isDiscontinued(s.lot));
+      outOfStock = available.filter((s) => s.stock <= 0 && s.sold > 0).sort((a, b) => b.sold - a.sold);
+      lowStock = available.filter((s) => s.stock > 0 && s.stock <= LOW_STOCK).sort((a, b) => a.stock - b.stock || b.sold - a.sold);
+      dormant = available
         .filter((s) => s.stock > 0 && s.idleDays >= DORMANT_DAYS)
         .sort((a, b) => (costValue(b.lot, b.stock) ?? 0) - (costValue(a.lot, a.stock) ?? 0));
 
@@ -342,7 +340,7 @@
         <KpiCard label="Bouteilles en stock" value={String(kpi.bottles)} icon={IconBox} href="/manage/stock">
           {formatEUR(kpi.stockValue)} au coût de revient (achat + transport)
           {#if kpi.unvaluedLots}<div class="t-warn">{uncostedLabel(kpi.unvaluedLots, kpi.unvaluedLots > 1 ? "non comptés" : "non compté")}</div>{/if}
-          {#if kpi.lowCount}<div class="t-warn">{kpi.lowCount} lot{kpi.lowCount > 1 ? "s" : ""} ≤ {LOW_STOCK} bt.</div>{/if}
+          {#if lowStock.length}<div class="t-warn">{lowStock.length} lot{lowStock.length > 1 ? "s" : ""} ≤ {LOW_STOCK} bt.</div>{/if}
         </KpiCard>
         <KpiCard label="Produits au catalogue" value={String(kpi.products)} icon={IconProduct} href="/manage/products">
           {kpi.lots} lot{kpi.lots > 1 ? "s" : ""}

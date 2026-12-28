@@ -56,6 +56,10 @@ marge se calcule sur le prix de vente encaissé moins le prix d’achat, saisi T
 comprise. `sale_item.vat_rate` reste en base pour un éventuel changement de
 régime, sans être affiché.
 
+Le numéro de facture suit l’année de la vente, même encaissée l’année suivante
+(décision de Vincent du 28 décembre 2026) : une vente de 2026 payée en 2027 prend un
+numéro de 2026.
+
 ## URLs
 
 - **Gestion (`/manage`)** : chemins et paramètres en anglais

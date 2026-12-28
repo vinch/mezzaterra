@@ -6,48 +6,67 @@
   import SiteNav from "#lib/components/site/SiteNav.svelte";
   import ShopPreviewBar from "#lib/components/site/ShopPreviewBar.svelte";
   import AbruzzoMap from "#lib/components/site/AbruzzoMap.svelte";
-  import { supabase } from "#lib/supabase.ts";
+  import TurnstileWidget, { TURNSTILE_ON } from "#lib/components/site/TurnstileWidget.svelte";
 
   let { data } = $props();
 
   let producerNames = $derived(data.producers.map((w) => w.name));
 
   let email = $state("");
-  let isSubmitting = $state(false);
+  /** « waiting » : envoi demandé avant la fin de la vérification, il part dès que le jeton arrive. */
+  let status = $state<"idle" | "waiting" | "sending">("idle");
   let feedback = $state("");
   let feedbackType = $state<"success" | "error">("success");
 
-  async function handleSubscribe() {
-    const cleanedEmail = email.trim().toLowerCase();
-    if (!cleanedEmail) {
-      feedbackType = "error";
-      feedback = "Veuillez entrer un email.";
-      return;
-    }
+  /* Anti-robot : chargé seulement quand le visiteur touche au formulaire, et visible seulement si
+     Cloudflare lui demande une action. */
+  let captchaOn = $state(false);
+  let captcha = $state<TurnstileWidget>();
+  let turnstileToken = $state("");
 
-    isSubmitting = true;
+  function fail(message: string) {
+    status = "idle";
+    feedbackType = "error";
+    feedback = message;
+  }
+
+  /** Widget retiré : le prochain envoi en charge un neuf. Rien n'est dit tant que rien n'est envoyé. */
+  function captchaFailed(message: string) {
+    captchaOn = false;
+    if (status === "waiting") fail(message);
+  }
+
+  function handleSubscribe() {
+    if (status !== "idle") return;
+    if (!email.trim()) return fail("Veuillez entrer un email.");
     feedback = "";
-
-    const { error } = await supabase
-      .from("email_subscriber")
-      .insert({ email: cleanedEmail, source: "homepage" });
-
-    if (error) {
-      if (error.code === "23505") {
-        feedbackType = "success";
-        feedback = "Cet email est déjà inscrit. Merci !";
-      } else {
-        feedbackType = "error";
-        feedback = "Impossible d'enregistrer l'email pour le moment.";
-      }
-      isSubmitting = false;
+    if (TURNSTILE_ON && !turnstileToken) {
+      captchaOn = true;
+      status = "waiting";
       return;
     }
+    void subscribe();
+  }
 
+  async function subscribe() {
+    status = "sending";
+    const res = await fetch("/api/newsletter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, turnstileToken }),
+    }).catch(() => null);
+    const body = await res?.json().catch(() => null);
+    if (!res?.ok || !body?.status) {
+      captcha?.reset();
+      return fail(body?.message || "Impossible d’enregistrer l’email pour le moment.");
+    }
+    /* Un jeton ne sert qu'une fois : le widget revient avec une prochaine saisie. */
+    captchaOn = false;
+    turnstileToken = "";
+    status = "idle";
     feedbackType = "success";
-    feedback = "Merci ! Nous vous ferons signe.";
+    feedback = body.status === "already_subscribed" ? "Cet email est déjà inscrit. Merci !" : "Merci ! Nous vous ferons signe.";
     email = "";
-    isSubmitting = false;
   }
 
   let emailInput = $state<HTMLInputElement | undefined>();
@@ -156,7 +175,7 @@
         Les dégustations se font en petit comité, sur invitation.<br />
         Laissez-nous votre email, on vous fera signe.
       </p>
-      <form onsubmit={preventDefault(handleSubscribe)} class="subscribe-form">
+      <form onsubmit={preventDefault(handleSubscribe)} onfocusin={() => (captchaOn = true)} oninput={() => (captchaOn = true)} class="subscribe-form">
         <input
           bind:this={emailInput}
           id="newsletter-email"
@@ -164,13 +183,27 @@
           bind:value={email}
           placeholder="Votre email"
           autocomplete="email"
+          readonly={status !== "idle"}
           aria-label="Votre email"
           required
         />
-        <button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Envoi…" : "Je m’inscris"}
+        <button type="submit" disabled={status !== "idle"}>
+          {status !== "idle" ? "Envoi…" : "Je m’inscris"}
         </button>
       </form>
+      {#if TURNSTILE_ON && captchaOn}
+        <div class="captcha">
+          <TurnstileWidget
+            bind:this={captcha}
+            bind:token={turnstileToken}
+            action="newsletter"
+            discreet
+            onloaderror={() => captchaFailed("La vérification anti-robot n’a pas pu se charger. Rechargez la page ou écrivez-nous.")}
+            ontoken={() => status === "waiting" && void subscribe()}
+            onfail={() => captchaFailed("La vérification anti-robot a échoué. Merci de réessayer.")}
+          />
+        </div>
+      {/if}
 
       {#if feedback}
         <p class="feedback {feedbackType}" role="status">{feedbackType === "success" ? "✓ " : ""}{feedback}</p>
@@ -470,6 +503,11 @@
   .subscribe-form button:disabled {
     opacity: 0.7;
     cursor: default;
+  }
+
+  .captcha {
+    display: flex;
+    justify-content: center;
   }
 
   .cta-fine,
