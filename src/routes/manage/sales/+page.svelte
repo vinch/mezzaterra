@@ -213,6 +213,7 @@
 
   /* Chargements des modales : le dernier clic gagne (deux « Modifier » enchaînés…). */
   const formLoad = latestOnly((e) => (error = errorMessage(e)));
+  const statusLoad = latestOnly((e) => (error = errorMessage(e)));
 
   /** Ouverture du formulaire de création (horodatage) : voir repeatedSale. */
   let createOpenedAt = 0;
@@ -603,26 +604,32 @@
     /* En attente, la vente n'a pas encore sorti son stock : le changement le débite. */
     const stockHint = currentStatus === "pending" ? "Le stock sera débité (hors lignes dégustation)." : "";
 
-    /* Vente relue en base : mode de paiement et date ont pu changer ailleurs depuis le chargement de la page. */
-    const [shortage, saleRes] = await Promise.all([
-      currentStatus === "pending" ? stockWarning(sale.id) : null,
-      newStatus === "paid" || newStatus === "closed"
-        ? supabase.from("sale").select("date, invoice_number, payment_method").eq("id", sale.id).single()
-        : null,
-    ]);
+    /* Vente relue en base : mode de paiement et date ont pu changer ailleurs depuis le chargement de la page.
+       Une autre vente choisie pendant la lecture la remplace : une seule fenêtre s'ouvre, la dernière demandée. */
+    const loaded = await statusLoad.run(() =>
+      Promise.all([
+        currentStatus === "pending" ? stockWarning(sale.id) : null,
+        newStatus === "paid" || newStatus === "closed"
+          ? supabase.from("sale").select("date, invoice_number, payment_method").eq("id", sale.id).single()
+          : null,
+      ]),
+    );
+    if (!loaded) return false;
+    const [shortage, saleRes] = loaded;
     const warnings: string[] = shortage ? [shortage] : [];
 
     /* Mode de paiement manquant : demandé ici, la facture en a besoin (une vente livrée n'est plus modifiable). */
     let paymentMethod: string | null = null;
-    /** Date de la vente, rappelée avant de facturer : le numéro de facture suit son année. */
-    let dateHint = "";
+    /** Vente concernée, rappelée avec sa date : le numéro de facture suit son année. */
+    const hint = (date: string) => `Vente du ${formatDate(date)}, ${customerName(sale)}, ${formatEUR(sale.total_price)}.`;
+    let saleHint = hint(sale.date);
     if (saleRes) {
       const { data: fresh, error: freshError } = saleRes;
       if (freshError) {
         error = freshError.message;
         return false;
       }
-      dateHint = `Vente du ${formatDate(fresh.date)}.`;
+      saleHint = hint(fresh.date);
       const yearWarning = saleYearWarning(fresh, todayIso());
       if (yearWarning) warnings.unshift(yearWarning);
       if (!String(fresh?.payment_method ?? "").trim()) {
@@ -630,10 +637,10 @@
           newStatus === "paid"
             ? {
                 action: "Marquer comme payée",
-                note: [dateHint, "Un numéro de facture sera attribué si besoin.", stockHint].filter(Boolean).join(" "),
+                note: [saleHint, "Un numéro de facture sera attribué si besoin.", stockHint].filter(Boolean).join(" "),
                 warnings,
               }
-            : { action: "Clôturer et facturer", note: `${dateHint} Elle ne pourra plus être modifiée ni changer de statut.`, warnings },
+            : { action: "Clôturer et facturer", note: `${saleHint} Elle ne pourra plus être modifiée ni changer de statut.`, warnings },
         );
         if (!paymentMethod) return false;
       }
@@ -641,18 +648,18 @@
 
     const question: StatusAsk | null =
       newStatus === "closed"
-        ? { title: "Clôturer cette vente ?", message: `${dateHint} Elle ne pourra plus être modifiée ni changer de statut.`, confirmLabel: "Oui, clôturer" }
+        ? { title: "Clôturer cette vente ?", message: `${saleHint} Elle ne pourra plus être modifiée ni changer de statut.`, confirmLabel: "Oui, clôturer" }
         : newStatus === "delivered"
           ? {
               title: "Marquer cette vente comme livrée ?",
               /* Depuis « Payée », set_sale_status ne crée aucun mouvement : le stock est déjà sorti. */
-              message: stockHint || "Le stock a déjà été débité au paiement : il ne change pas.",
+              message: `${saleHint} ${stockHint || "Le stock a déjà été débité au paiement : il ne change pas."}`,
               confirmLabel: "Oui, marquer comme livrée",
             }
           : newStatus === "paid"
             ? {
                 title: "Marquer cette vente comme payée ?",
-                message: [dateHint, stockHint, "Un numéro de facture sera attribué si besoin."].filter(Boolean).join(" "),
+                message: [saleHint, stockHint, "Un numéro de facture sera attribué si besoin."].filter(Boolean).join(" "),
                 confirmLabel: "Oui, marquer comme payée",
               }
             : null;
