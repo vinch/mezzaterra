@@ -18,6 +18,9 @@ import { CAMPAIGN_LOT, type CampaignAnswer } from "#lib/campaign.ts";
 
 type Attachment = { filename: string; content: string };
 
+/** Panne avant le premier envoi : un code 4xx, que la page lit comme « rien n'est parti » (au-delà, peut-être). */
+const NOTHING_SENT = 424;
+
 function enabled(): boolean {
   return Boolean(RESEND_API_KEY && CAMPAIGN_FROM);
 }
@@ -65,7 +68,7 @@ async function sendOne(
     await new Promise((resolve) => setTimeout(resolve, 1000));
     ({ ok, status, body } = await resendCall("/emails", payload, key));
   }
-  /* Même clé, contenu un peu différent (visuel redessiné) : cet email est déjà parti. */
+  /* Même clé, contenu un peu différent (visuel redessiné sur un autre appareil) : déjà parti. */
   if (ok || (status === 409 && body.includes("invalid_idempotent_request"))) return { status: "served" };
   const reason = failureReason(status, body);
   if (status === 400 || status === 422) return { status: "invalid", reason };
@@ -94,7 +97,7 @@ async function adminClient(request: Request) {
   if (!auth.toLowerCase().startsWith("bearer ")) throw error(401, "Non authentifié");
   const url = PUBLIC_SUPABASE_URL;
   const key = PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw error(500, "Configuration Supabase manquante");
+  if (!url || !key) throw error(NOTHING_SENT, "Configuration Supabase manquante");
   const client = createClient<Database>(url, key, {
     global: { headers: { Authorization: auth } },
     auth: { persistSession: false },
@@ -107,7 +110,7 @@ async function adminClient(request: Request) {
 export const GET: RequestHandler = async () => Response.json({ enabled: enabled() });
 
 export const POST: RequestHandler = async ({ request, url }) => {
-  if (!enabled()) throw error(503, "Envoi d'emails non configuré (RESEND_API_KEY / CAMPAIGN_FROM)");
+  if (!enabled()) throw error(NOTHING_SENT, "Envoi d'emails non configuré (RESEND_API_KEY / CAMPAIGN_FROM)");
   const client = await adminClient(request);
 
   const body = (await request.json().catch(() => null)) as {
@@ -116,6 +119,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
     /** Au plus CAMPAIGN_LOT adresses par appel (découpage : `sendCampaign`). */
     to?: string[];
     attachment?: Attachment | null;
+    /** Ce que montre le visuel joint (date, heure, prix) : le corriger en fait un autre message. */
+    flyer?: string;
   } | null;
 
   const subject = body?.subject?.trim();
@@ -127,17 +132,18 @@ export const POST: RequestHandler = async ({ request, url }) => {
   if (!emails.length) throw error(400, "Aucun destinataire valide");
   /* Jeton de désinscription de chaque adresse ; les désinscrits ne reviennent pas, quelle que soit l'audience. */
   const { data, error: recipientsError } = await client.rpc("campaign_recipients", { p_emails: emails });
-  if (recipientsError) throw error(500, `Destinataires illisibles : ${recipientsError.message}`);
+  if (recipientsError) throw error(NOTHING_SENT, `Destinataires illisibles : ${recipientsError.message}`);
   const tokens = new Map((data || []).map((r) => [r.recipient_email, r.token]));
 
   const attachment = body?.attachment?.content
     ? [{ filename: body.attachment.filename || "visuel.png", content: body.attachment.content }]
     : undefined;
 
-  const answer: CampaignAnswer = { served: [], invalid: [], refused: [], uncertain: [], unsubscribed: emails.filter((e) => !tokens.has(e)) };
+  const answer: CampaignAnswer = { served: [], invalid: [], refused: [], uncertain: [], unsubscribed: emails.filter((e) => !tokens.has(e)), stopped: false };
 
   /* Un échec (même réseau) est rapporté sans interrompre l'envoi : une réponse 500 après des emails déjà
      partis laisserait croire qu'aucun ne l'est. */
+  let unanswered = 0;
   for (const [email, token] of tokens) {
     const unsubscribeUrl = `${SITE_URL}/desinscription?t=${token}`;
     const outcome = await sendOne(
@@ -150,10 +156,17 @@ export const POST: RequestHandler = async ({ request, url }) => {
         headers: { "List-Unsubscribe": `<${unsubscribeUrl}>` },
         ...(attachment ? { attachments: attachment } : {}),
       },
-      idempotencyKey(subject, text, Boolean(attachment), email),
+      idempotencyKey(subject, text, body.flyer ?? "", email),
     );
     if (outcome.status === "served") answer.served.push(email);
     else answer[outcome.status].push({ emails: [email], reason: outcome.reason });
+    /* Quota, clé refusée, Resend en panne : les suivants échoueraient aussi. Pas tentés, ils restent à
+       envoyer, au lieu de passer tous pour « peut-être servis ». */
+    unanswered = outcome.status === "uncertain" ? unanswered + 1 : 0;
+    if (outcome.status === "refused" || unanswered === 2) {
+      answer.stopped = true;
+      break;
+    }
   }
 
   return Response.json(answer);

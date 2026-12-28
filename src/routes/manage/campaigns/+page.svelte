@@ -22,7 +22,7 @@
     type CampaignMessage,
     type CampaignReport,
   } from "#lib/campaign.ts";
-  import { FLYER_HEIGHT, FLYER_WIDTH, drawTastingFlyer, loadFlyerAssets } from "#lib/tastingFlyer.ts";
+  import { FLYER_HEIGHT, FLYER_WIDTH, drawTastingFlyer, loadFlyerAssets, type FlyerOptions } from "#lib/tastingFlyer.ts";
 
   type Recipient = { email: string; source: string };
 
@@ -159,17 +159,13 @@
   }
 
   async function flyerBase64(): Promise<string | null> {
-    const t = tastings.find((x) => x.id === tastingId) ?? null;
-    if (!t) return null;
+    if (!flyerOptions) return null;
+    const options = flyerOptions;
     const assets = await loadFlyerAssets();
     const canvas = document.createElement("canvas");
     canvas.width = FLYER_WIDTH;
     canvas.height = FLYER_HEIGHT;
-    drawTastingFlyer(canvas.getContext("2d")!, assets, {
-      date: t.date,
-      time: t.start_time,
-      price: t.price == null ? null : Number(t.price),
-    });
+    drawTastingFlyer(canvas.getContext("2d")!, assets, options);
     return canvas.toDataURL("image/png").split(",")[1] ?? null;
   }
 
@@ -186,13 +182,13 @@
       /* Un seul envoi à la fois : deux onglets se partageraient mal le carnet des adresses servies. */
       await navigator.locks.request("mz-campaign", { ifAvailable: true }, async (lock) => {
         if (!lock) throw new Error("Un envoi est déjà en cours dans un autre onglet.");
-        const content = current.withFlyer ? await flyerBase64() : null;
-        if (current.withFlyer && !content) throw new Error("Visuel de la soirée impossible à générer.");
+        const content = current.flyer ? await flyerBase64() : null;
+        if (current.flyer && !content) throw new Error("Visuel de la soirée impossible à générer.");
         const attachment = content ? { filename: "degustation-mezzaterra.png", content } : null;
         await sendCampaign(
           readCampaignLog(campaignKey(current)),
           audience,
-          (to) => postCampaign({ to, subject: current.subject, text: current.text, attachment }),
+          (to) => postCampaign({ ...current, to, attachment }),
           (r) => {
             report = structuredClone(r);
             unsubscribed = new Set([...unsubscribed, ...r.unsubscribed]);
@@ -206,7 +202,7 @@
     }
   }
 
-  async function postCampaign(body: { to: string[]; subject: string; text: string; attachment: unknown }) {
+  async function postCampaign(body: CampaignMessage & { to: string[]; attachment: unknown }) {
     const {
       data: { session },
     } = await supabase.auth.getSession();
@@ -285,10 +281,16 @@
   let recipients = $derived(audience.recipients);
   const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
   let recipientsLabel = $derived(plural(recipients.length, "destinataire", "destinataires"));
+  /** Ce que montre le visuel joint ; null sans visuel. */
+  let flyerOptions = $derived.by<FlyerOptions | null>(() => {
+    const t = attachFlyer && template !== "free" ? tastings.find((x) => x.id === tastingId) : null;
+    /* Heure ou prix inconnus : le visuel n'en montre pas. */
+    return t ? { date: t.date, time: t.start_time, price: t.price == null ? null : Number(t.price) } : null;
+  });
   let campaign = $derived<CampaignMessage>({
     subject,
     text: message,
-    withFlyer: attachFlyer && template !== "free" && tastings.some((t) => t.id === tastingId),
+    flyer: flyerOptions ? JSON.stringify(flyerOptions) : "",
   });
   let plan = $derived.by(() => {
     /* Un envoi commence ou finit : le carnet est à relire. */
@@ -334,6 +336,7 @@
             {#each report.uncertain as f}
               <li><strong>Peut-être envoyé</strong> à {addressList(f.emails)} ({f.reason}).</li>
             {/each}
+            {#if report.stopped}<li>Envoi arrêté là. Les destinataires suivants n’ont rien reçu : relancez plus tard.</li>{/if}
           </ul>
         </div>
       {/if}
@@ -418,7 +421,7 @@
             {/if}
             {#if plan.stuck.length}
               <p class="t-caption flush">
-                Peut-être déjà reçu, trop ancien pour relancer sans risque de doublon, à vérifier chez Resend : {addressList(plan.stuck)}.
+                Peut-être déjà reçu, trop ancien pour relancer sans risque de doublon, à vérifier chez Resend : {plan.stuck.join(", ")}.
               </p>
             {/if}
           {:else}

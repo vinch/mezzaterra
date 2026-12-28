@@ -21,12 +21,15 @@ export type CampaignAnswer = {
   /** Pas de réponse claire : peut-être parti. */
   uncertain: Group[];
   unsubscribed: string[];
+  /** Resend refuse tout ou ne répond plus : arrêt en route, les adresses absentes n'ont pas été tentées. */
+  stopped: boolean;
 };
 
 /** `pending` : adresses sans réponse claire, avec l'heure du premier essai. */
 export type CampaignLog = { key: string; at: number; served: string[]; pending: Record<string, number> };
 
-export type CampaignMessage = { subject: string; text: string; withFlyer: boolean };
+/** `flyer` : ce que montre le visuel joint (date, heure, prix), vide sans visuel. */
+export type CampaignMessage = { subject: string; text: string; flyer: string };
 
 /** Refus du serveur avant tout envoi (session expirée, objet vide…). */
 export class NotSentError extends Error {}
@@ -41,17 +44,19 @@ const KEEP_MS = 30 * 86_400_000;
 const RETRY_MS = 23 * 3_600_000;
 
 export function campaignKey(m: CampaignMessage): string {
-  return JSON.stringify([m.subject.trim(), m.text.trim(), m.withFlyer]);
+  return JSON.stringify([m.subject.trim(), m.text.trim(), m.flyer]);
+}
+
+function readLogs(): CampaignLog[] {
+  return readLocal<CampaignLog[]>(STORAGE_KEY, []).filter((l) => l.at > Date.now() - KEEP_MS);
 }
 
 export function readCampaignLog(key: string): CampaignLog {
-  const logs = readLocal<CampaignLog[]>(STORAGE_KEY, []);
-  return logs.find((l) => l.key === key) ?? { key, at: Date.now(), served: [], pending: {} };
+  return readLogs().find((l) => l.key === key) ?? { key, at: Date.now(), served: [], pending: {} };
 }
 
 function saveCampaignLog(log: CampaignLog) {
-  const others = readLocal<CampaignLog[]>(STORAGE_KEY, []).filter((l) => l.key !== log.key && l.at > Date.now() - KEEP_MS);
-  writeLocal(STORAGE_KEY, [...others, log]);
+  writeLocal(STORAGE_KEY, [...readLogs().filter((l) => l.key !== log.key), log]);
 }
 
 /** Ce que ferait un envoi à `audience`, et ceux qu'il laisse de côté. */
@@ -79,7 +84,7 @@ function addGroups(list: Group[], groups: Group[]) {
   }
 }
 
-export type CampaignReport = { sent: number; unsubscribed: string[]; failures: Group[]; uncertain: Group[] };
+export type CampaignReport = { sent: number; unsubscribed: string[]; failures: Group[]; uncertain: Group[]; stopped: boolean };
 
 /**
  * Envoie à `audience` ce qu'il reste à envoyer. `post` fait l'appel à la route : il lève NotSentError si
@@ -92,9 +97,9 @@ export async function sendCampaign(
   post: (emails: string[]) => Promise<CampaignAnswer>,
   onProgress: (report: CampaignReport) => void,
 ): Promise<void> {
-  const report: CampaignReport = { sent: 0, unsubscribed: [], failures: [], uncertain: [] };
+  const report: CampaignReport = { sent: 0, unsubscribed: [], failures: [], uncertain: [], stopped: false };
   const { toSend } = planCampaign(log, audience);
-  for (let i = 0; i < toSend.length; i += CAMPAIGN_LOT) {
+  for (let i = 0; i < toSend.length && !report.stopped; i += CAMPAIGN_LOT) {
     const emails = toSend.slice(i, i + CAMPAIGN_LOT);
     const firstTry = emails.filter((e) => !(e in log.pending));
     const settle = (settled: string[]) => {
@@ -110,6 +115,7 @@ export async function sendCampaign(
       /* Un quota ou une désinscription d'aujourd'hui ne dit rien d'un essai précédent resté sans réponse. */
       settle([...answer.served, ...answer.invalid.flatMap((g) => g.emails), ...firstTry.filter((e) => !uncertain.has(e))]);
       log.served.push(...answer.served);
+      report.stopped = answer.stopped;
       report.sent += answer.served.length;
       report.unsubscribed.push(...answer.unsubscribed);
       addGroups(report.failures, [...answer.invalid, ...answer.refused]);
