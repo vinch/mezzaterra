@@ -1,8 +1,8 @@
 import { error, redirect } from "@sveltejs/kit";
-import { isUuid } from "$lib/publicData";
-import { kindBySlug, kindOf, lotHref } from "$lib/productKinds";
-import { supabase } from "$lib/supabase";
-import { compareLotsByStyle, groupFormats, LOT_PUBLIC_COLUMNS, LOT_PUBLIC_SELECT, LOT_PUBLIC_SELECT_BY_PRODUCT } from "$lib/products";
+import { isUuid } from "#lib/publicData.ts";
+import { kindBySlug, kindOf, lotHref } from "#lib/productKinds.ts";
+import { supabase } from "#lib/supabase.ts";
+import { compareLotsByStyle, groupFormats, LOT_PUBLIC_COLUMNS, LOT_PUBLIC_SELECT, LOT_PUBLIC_SELECT_BY_PRODUCT } from "#lib/products.ts";
 import type { PageLoad } from "./$types";
 
 export const load: PageLoad = async ({ params, url }) => {

@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { page } from "$app/stores";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import CopyField from "$lib/ui/CopyField.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import { MCP_PATH, MCP_TOOLS, REPEAT_MINUTES, UNDO_HOURS } from "$lib/mcp";
+  import { page } from "$app/state";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import CopyField from "#lib/ui/CopyField.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import { MCP_PATH, MCP_TOOLS, REPEAT_MINUTES, UNDO_HOURS } from "#lib/mcp.ts";
 
   /**
    * Mode d'emploi de l'assistant IA (serveur MCP de la gestion) : installation dans Claude et ChatGPT,
-   * outils. Les outils listés sont ceux que le serveur annonce (même source : $lib/mcp).
+   * outils. Les outils listés sont ceux que le serveur annonce (même source : #lib/mcp.ts).
    */
 
-  const url = `${$page.url.origin}${MCP_PATH}`;
+  const url = `${page.url.origin}${MCP_PATH}`;
   const tools = Object.entries(MCP_TOOLS);
   const ACCESS_LABELS = { read: "Lecture", write: "Écriture", delete: "Annulation" } as const;
 

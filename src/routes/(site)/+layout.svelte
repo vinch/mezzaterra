@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import "$lib/styles/site.css";
-  import { page } from "$app/stores";
-  import SiteFooter from "$lib/components/SiteFooter.svelte";
-  import SiteNav from "$lib/components/site/SiteNav.svelte";
-  import ShopPreviewBar from "$lib/components/site/ShopPreviewBar.svelte";
+  import "#lib/styles/site.css";
+  import { page } from "$app/state";
+  import SiteFooter from "#lib/components/SiteFooter.svelte";
+  import SiteNav from "#lib/components/site/SiteNav.svelte";
+  import ShopPreviewBar from "#lib/components/site/ShopPreviewBar.svelte";
   import type { LayoutData } from "./$types";
   interface Props {
     data: LayoutData;
@@ -13,7 +13,7 @@
 
   let { data, children }: Props = $props();
 
-  let path = $derived($page.url.pathname);
+  let path = $derived(page.url.pathname);
   /* Le mode live a son propre habillage plein écran (thème « cave »). */
   let immersive = $derived(path.endsWith("/live"));
   /* Hauteur réelle du header, pour coller les barres sticky juste dessous. */
@@ -60,7 +60,6 @@
     z-index: 40;
     background: color-mix(in srgb, var(--mz-paper) 88%, transparent);
     backdrop-filter: saturate(1.2) blur(10px);
-    -webkit-backdrop-filter: saturate(1.2) blur(10px);
     border-bottom: 1px solid var(--mz-line-soft);
   }
 

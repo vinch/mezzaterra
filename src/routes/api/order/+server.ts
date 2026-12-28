@@ -1,14 +1,14 @@
-import { error, json } from "@sveltejs/kit";
+import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
-import { CHECKOUT_BASE, stripe, stripeUsable } from "$lib/server/stripe";
-import { supabaseAdmin } from "$lib/server/supabaseAdmin";
-import { cleanText as text, isValidEmail } from "$lib/contact";
-import { lotLabels, previewToken, webOrderAlert } from "$lib/server/shop";
-import { sendAlert } from "$lib/server/email";
-import { formatEUR } from "$lib/format";
-import { verifyTurnstile } from "$lib/server/turnstile";
-import { isUuid } from "$lib/publicData";
-import { CART_MAX_PER_LOT } from "$lib/cart.svelte";
+import { CHECKOUT_BASE, stripe, stripeUsable } from "#lib/server/stripe.ts";
+import { supabaseAdmin } from "#lib/server/supabaseAdmin.ts";
+import { cleanText as text, isValidEmail } from "#lib/contact.ts";
+import { lotLabels, previewToken, webOrderAlert } from "#lib/server/shop.ts";
+import { sendAlert } from "#lib/server/email.ts";
+import { formatEUR } from "#lib/format.ts";
+import { verifyTurnstile } from "#lib/server/turnstile.ts";
+import { isUuid } from "#lib/publicData.ts";
+import { CART_MAX_PER_LOT } from "#lib/cart.svelte.ts";
 
 /**
  * Panier → commande en ligne (create_web_order : prix et stock de la base, réservation), puis selon le
@@ -87,7 +87,7 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
       lines: ["Vente créée « En attente » : à payer à la réception, puis à marquer comme payée.", ...ctx.details],
       idempotencyKey: `web-order-${created.id}`,
     });
-    return json({ url: `/commande/${created.id}` });
+    return Response.json({ url: `/commande/${created.id}` });
   }
 
   const labels = await lotLabels(db, created.items.map((i) => i.lot_id));
@@ -124,5 +124,5 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
     error(502, "Le paiement n’a pas pu démarrer. Merci de réessayer dans un instant.");
   }
   await db.from("web_order").update({ stripe_session_id: session.id }).eq("id", created.id);
-  return json({ url: session.url });
+  return Response.json({ url: session.url });
 };

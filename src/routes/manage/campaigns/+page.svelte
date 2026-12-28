@@ -1,19 +1,19 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { errorMessage } from "$lib/async";
-  import { fetchAllRows, supabase } from "$lib/supabase";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import Select from "$lib/ui/Select.svelte";
-  import { formatDateLong, formatTime, todayIso } from "$lib/dates";
-  import { formatEUR } from "$lib/format";
-  import { isValidEmail } from "$lib/contact";
-  import { isPrivateTasting, tastingTitle } from "$lib/publicData";
-  import { FLYER_HEIGHT, FLYER_WIDTH, drawTastingFlyer, loadFlyerAssets } from "$lib/tastingFlyer";
+  import { errorMessage } from "#lib/async.ts";
+  import { fetchAllRows, supabase } from "#lib/supabase.ts";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import Select from "#lib/ui/Select.svelte";
+  import { formatDateLong, formatTime, todayIso } from "#lib/dates.ts";
+  import { formatEUR } from "#lib/format.ts";
+  import { isValidEmail } from "#lib/contact.ts";
+  import { isPrivateTasting, tastingTitle } from "#lib/publicData.ts";
+  import { FLYER_HEIGHT, FLYER_WIDTH, drawTastingFlyer, loadFlyerAssets } from "#lib/tastingFlyer.ts";
 
   type Recipient = { email: string; source: string };
 

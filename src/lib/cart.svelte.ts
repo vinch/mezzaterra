@@ -1,6 +1,6 @@
-import { browser } from "$app/environment";
-import { readLocal, writeLocal } from "$lib/storage";
-import { isUuid } from "$lib/publicData";
+import { browser } from "$app/env";
+import { readLocal, writeLocal } from "#lib/storage.ts";
+import { isUuid } from "#lib/publicData.ts";
 
 /**
  * Panier de la boutique en ligne : bouteilles par lot, gardées dans le localStorage du visiteur.

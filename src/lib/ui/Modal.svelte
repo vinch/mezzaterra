@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { self } from "$lib/ui/events";
+  import { self } from "#lib/ui/events.ts";
   import { tick, untrack, type Snippet } from "svelte";
   import { fade, fly } from "svelte/transition";
   import IconButton from "./IconButton.svelte";

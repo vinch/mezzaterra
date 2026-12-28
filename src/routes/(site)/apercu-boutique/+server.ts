@@ -1,7 +1,7 @@
 import { redirect } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
-import { SHOP_PREVIEW_COOKIE, shopState } from "$lib/server/shop";
-import { isUuid } from "$lib/publicData";
+import { SHOP_PREVIEW_COOKIE, shopState } from "#lib/server/shop.ts";
+import { isUuid } from "#lib/publicData.ts";
 
 /**
  * Aperçu de la boutique fermée (lien « Tester la boutique » de /manage/shop) : ?t=<jeton> pose un

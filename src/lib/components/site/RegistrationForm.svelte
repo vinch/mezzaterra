@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { preventDefault } from "$lib/ui/events";
+  import { preventDefault } from "#lib/ui/events.ts";
   import { onMount } from "svelte";
-  import { supabase } from "$lib/supabase";
-  import { fetchSeats, type SeatInfo } from "$lib/publicData";
+  import { supabase } from "#lib/supabase.ts";
+  import { fetchSeats, type SeatInfo } from "#lib/publicData.ts";
 
   interface Props {
     tastingId: string;

@@ -1,4 +1,4 @@
-import { IconCheck, IconClock, IconLock, IconTruck, IconX } from "$lib/ui/icons";
+import { IconCheck, IconClock, IconLock, IconTruck, IconX } from "#lib/ui/icons.ts";
 
 /** Statuts (valeurs en base) des ventes, commandes fournisseur, transports et commandes de la boutique : libellé, ton, icône. */
 

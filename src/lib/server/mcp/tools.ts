@@ -1,17 +1,17 @@
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import type { Database } from "$lib/database.types";
-import { fetchStockMap } from "$lib/manageData";
-import { appellationText, isDiscontinued, lotLabel, lotLabelSelect, productTypeLabel } from "$lib/products";
-import { kindInfo } from "$lib/productKinds";
-import { itemsSubtotal, PAYMENT_METHOD_OPTIONS, paymentMethodLabel, quantitiesByLot } from "$lib/sales";
-import { escapeLike, fetchAllRows, NEW_ROW } from "$lib/supabase";
-import { customerDisplayLabel, lastNameLike, namesakes, phoneKey } from "$lib/customerDisplay";
-import { formatDate, formatEUR } from "$lib/format";
-import { errorMessage } from "$lib/async";
-import { bottlesLabel, signedQuantity, stockReasonLabel } from "$lib/stock";
-import { MANUAL_STOCK_REASONS, MCP_TOOLS, REPEAT_MINUTES, UNDO_HOURS, type McpToolName } from "$lib/mcp";
+import type { Database } from "#lib/database.types.ts";
+import { fetchStockMap } from "#lib/manageData.ts";
+import { appellationText, isDiscontinued, lotLabel, lotLabelSelect, productTypeLabel } from "#lib/products.ts";
+import { kindInfo } from "#lib/productKinds.ts";
+import { itemsSubtotal, PAYMENT_METHOD_OPTIONS, paymentMethodLabel, quantitiesByLot } from "#lib/sales.ts";
+import { escapeLike, fetchAllRows, NEW_ROW } from "#lib/supabase.ts";
+import { customerDisplayLabel, lastNameLike, namesakes, phoneKey } from "#lib/customerDisplay.ts";
+import { formatDate, formatEUR } from "#lib/format.ts";
+import { errorMessage } from "#lib/async.ts";
+import { bottlesLabel, signedQuantity, stockReasonLabel } from "#lib/stock.ts";
+import { MANUAL_STOCK_REASONS, MCP_TOOLS, REPEAT_MINUTES, UNDO_HOURS, type McpToolName } from "#lib/mcp.ts";
 import { fuzzySearch } from "./match";
 
 /**
@@ -110,7 +110,7 @@ const isoDate = z
   .optional()
   .describe("Date au format AAAA-MM-JJ. Par défaut : aujourd'hui.");
 
-/** Titre, description et nature d'un outil, depuis $lib/mcp (partagés avec la page /manage/assistant). */
+/** Titre, description et nature d'un outil, depuis #lib/mcp.ts (partagés avec la page /manage/assistant). */
 function toolInfo(name: McpToolName) {
   const { title, description, access } = MCP_TOOLS[name];
   return {

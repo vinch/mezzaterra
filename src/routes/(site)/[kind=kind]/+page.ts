@@ -1,10 +1,10 @@
-import { supabase } from "$lib/supabase";
-import { kindBySlug, PRODUCT_KINDS } from "$lib/productKinds";
-import { LOT_PUBLIC_SELECT_BY_PRODUCT } from "$lib/products";
+import { supabase } from "#lib/supabase.ts";
+import { kindBySlug, PRODUCT_KINDS } from "#lib/productKinds.ts";
+import { LOT_PUBLIC_SELECT_BY_PRODUCT } from "#lib/products.ts";
 import type { PageLoad } from "./$types";
 
 export const load: PageLoad = async ({ params }) => {
-  /* Le segment est garanti par le matcher `kind` (src/params/kind.ts). */
+  /* Le segment est garanti par le matcher `kind` (src/params.ts). */
   const kind = kindBySlug(params.kind)!;
   const { data, error } = await supabase
     .from("lot")

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import PageHeader from "$lib/ui/PageHeader.svelte";
+  import PageHeader from "#lib/ui/PageHeader.svelte";
 
   interface Props {
     /** Titre de la page (h1). */

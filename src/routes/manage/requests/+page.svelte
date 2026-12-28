@@ -1,17 +1,17 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
   import { getContext, onMount } from "svelte";
-  import { errorMessage, rowAction } from "$lib/async";
-  import { fetchAllRows, supabase } from "$lib/supabase";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import { IconInbox } from "$lib/ui/icons";
-  import { LOT_LABEL_SELECT, lotLabel } from "$lib/products";
-  import { formatDate, formatDateTime, formatEUR } from "$lib/format";
-  import { contactReason, mailtoHref } from "$lib/contact";
+  import { errorMessage, rowAction } from "#lib/async.ts";
+  import { fetchAllRows, supabase } from "#lib/supabase.ts";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import { IconInbox } from "#lib/ui/icons.ts";
+  import { LOT_LABEL_SELECT, lotLabel } from "#lib/products.ts";
+  import { formatDate, formatDateTime, formatEUR } from "#lib/format.ts";
+  import { contactReason, mailtoHref } from "#lib/contact.ts";
   import {
     createSaleFromWish,
     setContactStatus,
@@ -20,7 +20,7 @@
     wishTotal,
     type ContactMessage,
     type WishRequest,
-  } from "$lib/wishes";
+  } from "#lib/wishes.ts";
 
   /**
    * Tout ce qui arrive du public et attend une action : messages du formulaire de contact

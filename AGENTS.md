@@ -28,7 +28,7 @@ menus de ligne, chiffres, accessibilité, textes).
 - **Tokens uniquement** : couleurs, rayons, ombres et polices viennent des
   variables CSS (`src/app.css`, `src/lib/styles/tokens.css`), jamais de valeur
   en dur. Statuts : `src/lib/status.ts` ; robes : `src/lib/productStyles.ts` ; icônes :
-  `$lib/ui/icons` (y ajouter celle qui manque).
+  `#lib/ui/icons.ts` (y ajouter celle qui manque).
 - **Types de produit** : vins et huiles d’olive partagent les tables `product`,
   `lot`, `variety`, `producer`, `product_type`… (colonne `kind`). Le code
   suit ces noms (`Product`, `Lot`, `lotLabel`…) : « wine » ne désigne que la
@@ -61,6 +61,12 @@ régime, sans être affiché.
 - **Gestion (`/manage`)** : chemins et paramètres en anglais
   (`/manage/customers?edit=…`, `/manage/products?type=olive_oil`).
 - **Site public** : en français, pour les visiteurs (`/vins`, `/domaines`…).
+
+## Versions des outils
+
+`svelte` est gardé en `~5.61` : la 5.62 déconseille `{@const}` et `class:`, utilisés dans une
+quarantaine de fichiers, et `pnpm check` n’admet aucun avertissement. À lever dans une pull request
+à part qui remplace ces deux écritures.
 
 ## Avant de pousser du code
 

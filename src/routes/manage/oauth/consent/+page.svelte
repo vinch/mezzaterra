@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import type { OAuthAuthorizationDetails } from "@supabase/supabase-js";
-  import { supabase } from "$lib/supabase";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
+  import { supabase } from "#lib/supabase.ts";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
 
   /**
    * Consentement OAuth (Supabase Auth, chemin d'autorisation /manage/oauth/consent) : un client MCP,
@@ -33,7 +33,7 @@
     return TRUSTED_HOSTS.some((t) => host === t || host.endsWith(`.${t}`));
   }
 
-  const authorizationId = $page.url.searchParams.get("authorization_id") ?? "";
+  const authorizationId = page.url.searchParams.get("authorization_id") ?? "";
   let details = $state<OAuthAuthorizationDetails | null>(null);
   let error = $state("");
   let busy = $state(false);

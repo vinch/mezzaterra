@@ -1,9 +1,9 @@
 <script lang="ts">
-  import Combobox, { type ComboOption } from "$lib/ui/Combobox.svelte";
-  import { fold } from "$lib/format";
-  import StyleDot from "$lib/ui/StyleDot.svelte";
-  import { lotShortLabel, lotVolume, wineRobe } from "$lib/products";
-  import { formatEUR } from "$lib/format";
+  import Combobox, { type ComboOption } from "#lib/ui/Combobox.svelte";
+  import { fold } from "#lib/format.ts";
+  import StyleDot from "#lib/ui/StyleDot.svelte";
+  import { lotShortLabel, lotVolume, wineRobe } from "#lib/products.ts";
+  import { formatEUR } from "#lib/format.ts";
 
   interface Props {
     onchange?: () => void;

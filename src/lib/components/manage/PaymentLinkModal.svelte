@@ -1,11 +1,11 @@
 <script lang="ts">
-  import Modal from "$lib/ui/Modal.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import CopyField from "$lib/ui/CopyField.svelte";
-  import { IconMail } from "$lib/ui/icons";
-  import { mailtoHref } from "$lib/contact";
-  import { formatEUR } from "$lib/format";
-  import { ONLINE_PAYMENT_METHODS } from "$lib/paymentMethods";
+  import Modal from "#lib/ui/Modal.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import CopyField from "#lib/ui/CopyField.svelte";
+  import { IconMail } from "#lib/ui/icons.ts";
+  import { mailtoHref } from "#lib/contact.ts";
+  import { formatEUR } from "#lib/format.ts";
+  import { ONLINE_PAYMENT_METHODS } from "#lib/paymentMethods.ts";
 
   /**
    * Lien de paiement en ligne d'une vente (/paiement/<payment_token>) : à copier, à envoyer par email
@@ -36,7 +36,7 @@
     if (!url) return;
     /* qrcode n'est chargé qu'à l'ouverture ; un QR calculé pour une vente précédente est ignoré. */
     let current = true;
-    import("$lib/qr")
+    import("#lib/qr.ts")
       .then(({ qrDataUrl }) => qrDataUrl(url, { size: 480 }))
       .then((d) => current && (qr = d))
       .catch(() => {});

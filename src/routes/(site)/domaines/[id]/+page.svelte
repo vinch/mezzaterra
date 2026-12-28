@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { page } from "$app/stores";
-  import AbruzzoMap from "$lib/components/site/AbruzzoMap.svelte";
-  import ProductCard from "$lib/components/site/ProductCard.svelte";
-  import ProducerLinkCard from "$lib/components/site/ProducerLinkCard.svelte";
-  import { combinedAvailability, fetchAvailability, firstAvailable, type AvailabilityOf } from "$lib/publicData";
-  import { MAIN, project } from "$lib/geo/abruzzo";
+  import { page } from "$app/state";
+  import AbruzzoMap from "#lib/components/site/AbruzzoMap.svelte";
+  import ProductCard from "#lib/components/site/ProductCard.svelte";
+  import ProducerLinkCard from "#lib/components/site/ProducerLinkCard.svelte";
+  import { combinedAvailability, fetchAvailability, firstAvailable, type AvailabilityOf } from "#lib/publicData.ts";
+  import { MAIN, project } from "#lib/geo/abruzzo.ts";
   import {
     compareLotsByStyle,
     groupFormats,
@@ -15,9 +15,9 @@
     producerMapEmbedUrl,
     producerMapUrl,
     producerPlace,
-  } from "$lib/products";
-  import { IconInstagram, IconMapPin } from "$lib/ui/icons";
-  import { DEFAULT_KIND, kindOf, PRODUCT_KIND_LIST, PRODUCT_KINDS, lotHref } from "$lib/productKinds";
+  } from "#lib/products.ts";
+  import { IconInstagram, IconMapPin } from "#lib/ui/icons.ts";
+  import { DEFAULT_KIND, kindOf, PRODUCT_KIND_LIST, PRODUCT_KINDS, lotHref } from "#lib/productKinds.ts";
 
   let { data } = $props();
 
@@ -77,8 +77,8 @@
   <meta name="description" content={ogDescription} />
   <meta property="og:title" content="{producer.name} — Mezzaterra" />
   <meta property="og:description" content={ogDescription} />
-  <meta property="og:url" content={$page.url.href} />
-  <meta property="og:image" content="{$page.url.origin}/logo.png" />
+  <meta property="og:url" content={page.url.href} />
+  <meta property="og:image" content="{page.url.origin}/logo.png" />
 </svelte:head>
 
 <section class="hero">

@@ -1,12 +1,12 @@
 import { error, fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
-import { supabaseAdmin } from "$lib/server/supabaseAdmin";
-import { CHECKOUT_BASE, stripe } from "$lib/server/stripe";
-import { isValidEmail } from "$lib/server/email";
-import { isUuid } from "$lib/publicData";
-import { SALE_LINE_ITEMS_SELECT, globalDiscountAmount, isPayableOnline, saleItemDescription } from "$lib/sales";
-import { formatDate, toNumber } from "$lib/format";
-import { lineTotal } from "$lib/analytics";
+import { supabaseAdmin } from "#lib/server/supabaseAdmin.ts";
+import { CHECKOUT_BASE, stripe } from "#lib/server/stripe.ts";
+import { isValidEmail } from "#lib/server/email.ts";
+import { isUuid } from "#lib/publicData.ts";
+import { SALE_LINE_ITEMS_SELECT, globalDiscountAmount, isPayableOnline, saleItemDescription } from "#lib/sales.ts";
+import { formatDate, toNumber } from "#lib/format.ts";
+import { lineTotal } from "#lib/analytics.ts";
 
 /**
  * Lien de paiement d'une vente (/paiement/<sale.payment_token>). La vente est lue avec la clé
@@ -80,6 +80,6 @@ export const actions: Actions = {
         return null;
       });
     if (!session?.url) return fail(502, { message: "Le paiement n’a pas pu démarrer. Merci de réessayer dans un instant." });
-    redirect(303, session.url);
+    redirect(303, session.url, { external: true });
   },
 };

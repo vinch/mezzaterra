@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { preventDefault } from "$lib/ui/events";
+  import { preventDefault } from "#lib/ui/events.ts";
   import { onMount, untrack } from "svelte";
-  import { page } from "$app/stores";
-  import { CONTACT_EMAIL, CONTACT_REASONS, contactReason } from "$lib/contact";
-  import TurnstileWidget, { TURNSTILE_ON } from "$lib/components/site/TurnstileWidget.svelte";
+  import { page, type ReadonlyURLSearchParams } from "$app/state";
+  import { CONTACT_EMAIL, CONTACT_REASONS, contactReason } from "#lib/contact.ts";
+  import TurnstileWidget, { TURNSTILE_ON } from "#lib/components/site/TurnstileWidget.svelte";
 
   let reason = $state("");
   let subject = $state("");
@@ -25,7 +25,7 @@
   /* La raison (et le sujet) viennent de l'URL : /contact?raison=prive&sujet=… */
   let lastQuery = "";
 
-  function syncFromUrl(params: URLSearchParams) {
+  function syncFromUrl(params: ReadonlyURLSearchParams) {
     const query = params.toString();
     if (query === lastQuery) return;
     lastQuery = query;
@@ -86,9 +86,9 @@
     captcha?.reset();
   }
   /* Lu dès l'initialisation (rendu serveur compris), puis à chaque navigation côté client. */
-  syncFromUrl($page.url.searchParams);
+  syncFromUrl(page.url.searchParams);
   $effect.pre(() => {
-    const params = $page.url.searchParams;
+    const params = page.url.searchParams;
     untrack(() => syncFromUrl(params));
   });
   let placeholder = $derived(contactReason(reason)?.placeholder ?? "Votre message");

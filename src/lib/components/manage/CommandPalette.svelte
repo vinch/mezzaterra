@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { self } from "$lib/ui/events";
+  import { self } from "#lib/ui/events.ts";
   import { tick, untrack } from "svelte";
   import { fade, scale } from "svelte/transition";
   import { goto } from "$app/navigation";
-  import { fetchAllRows, supabase } from "$lib/supabase";
-  import { customerDisplayLabel } from "$lib/customerDisplay";
-  import { LOT_LABEL_SELECT, lotLabel } from "$lib/products";
-  import { fold, formatDate, formatEUR } from "$lib/format";
-  import { IconClipboard, IconGlasses, IconReceipt, IconSearch, IconUsers } from "$lib/ui/icons";
-  import { KIND_ICONS } from "$lib/ui/kindIcons";
-  import { kindOf } from "$lib/productKinds";
-  import Spinner from "$lib/ui/Spinner.svelte";
+  import { fetchAllRows, supabase } from "#lib/supabase.ts";
+  import { customerDisplayLabel } from "#lib/customerDisplay.ts";
+  import { LOT_LABEL_SELECT, lotLabel } from "#lib/products.ts";
+  import { fold, formatDate, formatEUR } from "#lib/format.ts";
+  import { IconClipboard, IconGlasses, IconReceipt, IconSearch, IconUsers } from "#lib/ui/icons.ts";
+  import { KIND_ICONS } from "#lib/ui/kindIcons.ts";
+  import { kindOf } from "#lib/productKinds.ts";
+  import Spinner from "#lib/ui/Spinner.svelte";
 
   interface Props {
     /** Pages de l'admin, injectées par le layout (même source que la sidebar). */

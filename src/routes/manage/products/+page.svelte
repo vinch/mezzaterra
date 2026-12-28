@@ -1,31 +1,31 @@
 <script lang="ts">
-  import { preventDefault } from "$lib/ui/events";
+  import { preventDefault } from "#lib/ui/events.ts";
 
-  import { supabase } from "$lib/supabase";
+  import { supabase } from "#lib/supabase.ts";
   import { onMount } from "svelte";
-  import type { Lot, Product, Producer, Appellation, ProductType } from "$lib/types";
-  import { goto, replaceState } from "$app/navigation";
-  import { page } from "$app/stores";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Modal from "$lib/ui/Modal.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import Select from "$lib/ui/Select.svelte";
-  import IconButton from "$lib/ui/IconButton.svelte";
-  import RowMenu from "$lib/ui/RowMenu.svelte";
-  import type { MenuItem } from "$lib/ui/Menu.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import SortHeader from "$lib/ui/SortHeader.svelte";
-  import { sortedBy, type SortState } from "$lib/sort";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import StockBadge from "$lib/ui/StockBadge.svelte";
-  import StyleDot from "$lib/ui/StyleDot.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import Tabs from "$lib/ui/Tabs.svelte";
-  import Combobox, { type ComboOption } from "$lib/ui/Combobox.svelte";
-  import { byVolume, robeRanks, compareProductsByProducer, MAIN_ROBES, lotShortLabel, wineRobe, productTitle, productTypeLabel, withVolume } from "$lib/products";
-  import { styleByKey, type ProductStyleKey } from "$lib/productStyles";
+  import type { Lot, Product, Producer, Appellation, ProductType } from "#lib/types.ts";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Modal from "#lib/ui/Modal.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import Select from "#lib/ui/Select.svelte";
+  import IconButton from "#lib/ui/IconButton.svelte";
+  import RowMenu from "#lib/ui/RowMenu.svelte";
+  import type { MenuItem } from "#lib/ui/Menu.svelte";
+  import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import SortHeader from "#lib/ui/SortHeader.svelte";
+  import { sortedBy, type SortState } from "#lib/sort.ts";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import StockBadge from "#lib/ui/StockBadge.svelte";
+  import StyleDot from "#lib/ui/StyleDot.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import Tabs from "#lib/ui/Tabs.svelte";
+  import Combobox, { type ComboOption } from "#lib/ui/Combobox.svelte";
+  import { byVolume, robeRanks, compareProductsByProducer, MAIN_ROBES, lotShortLabel, wineRobe, productTitle, productTypeLabel, withVolume } from "#lib/products.ts";
+  import { styleByKey, type ProductStyleKey } from "#lib/productStyles.ts";
   import {
     IconArchive,
     IconArchiveRestore,
@@ -36,15 +36,15 @@
     IconSearch,
     IconTrash,
     IconX,
-  } from "$lib/ui/icons";
+  } from "#lib/ui/icons.ts";
   import IconPlate from "@lucide/svelte/icons/utensils-crossed";
-  import { KIND_ICONS } from "$lib/ui/kindIcons";
-  import { fold, formatEUR } from "$lib/format";
-  import { promptReorder } from "$lib/reorder";
-  import { isDiscontinued } from "$lib/products";
-  import { DEFAULT_KIND, kindCount, kindFromUrl, kindInfo, kindListHref, kindOf, kindTabItems, PRODUCT_KIND_OPTIONS, type ProductKind } from "$lib/productKinds";
-  import { fetchStockMap, fetchProductTypes } from "$lib/manageData";
-  import { errorMessage } from "$lib/async";
+  import { KIND_ICONS } from "#lib/ui/kindIcons.ts";
+  import { fold, formatEUR } from "#lib/format.ts";
+  import { promptReorder } from "#lib/reorder.ts";
+  import { isDiscontinued } from "#lib/products.ts";
+  import { DEFAULT_KIND, kindCount, kindFromUrl, kindInfo, kindListHref, kindOf, kindTabItems, PRODUCT_KIND_OPTIONS, type ProductKind } from "#lib/productKinds.ts";
+  import { fetchStockMap, fetchProductTypes } from "#lib/manageData.ts";
+  import { errorMessage } from "#lib/async.ts";
 
   /** Produit de la liste, avec ses lots du plus ancien au plus récent (triés au chargement). */
   type ProductRow = Product & { lots: Lot[] };
@@ -318,7 +318,7 @@
   let inStockOnly = $state(false);
 
   /** Un onglet par type de produit : vins et huiles ne se mélangent pas dans la liste. */
-  let tab = $state<ProductKind>(kindFromUrl($page.url));
+  let tab = $state<ProductKind>(kindFromUrl(page.url));
   let tabKind = $derived(kindInfo(tab));
   let tabProducts = $derived(products.filter((w) => kindOf(w) === tab));
   let tabItems = $derived(kindTabItems(products, loading));
@@ -330,7 +330,7 @@
     robeFilter = "";
     filterAppellationId = "";
     filterProducerId = "";
-    replaceState(kindListHref($page.url.pathname, kind), {});
+    void goto(kindListHref(page.url.pathname, kind), { shallow: true, replace: true });
   }
 
   /** Dernier lot qu'on peut encore recommander au fournisseur. */

@@ -1,9 +1,9 @@
 import jsPDF from "jspdf";
 import { attachRobotoPdf, svgToPng } from "./assets";
-import { qrDataUrl } from "$lib/qr";
-import { formatDateLong } from "$lib/dates";
-import { tastingTitle } from "$lib/publicData";
-import { kindInfo, lotHref, productsCount } from "$lib/productKinds";
+import { qrDataUrl } from "#lib/qr.ts";
+import { formatDateLong } from "#lib/dates.ts";
+import { tastingTitle } from "#lib/publicData.ts";
+import { kindInfo, lotHref, productsCount } from "#lib/productKinds.ts";
 import {
   findNote,
   varietiesText,
@@ -11,8 +11,8 @@ import {
   productSubtitle,
   productPairings,
   productTitle,
-} from "$lib/products";
-import { formatEUR } from "$lib/format";
+} from "#lib/products.ts";
+import { formatEUR } from "#lib/format.ts";
 
 /**
  * Fiches de table A5 (une par produit, à poser à côté de la bouteille) + une affiche A4

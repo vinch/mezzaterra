@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { supabase } from "$lib/supabase";
-  import RefCrudPage from "$lib/components/manage/RefCrudPage.svelte";
-  import { regionOptions } from "$lib/components/manage/refCrud";
-  import { fetchRegions } from "$lib/manageData";
-  import type { Label, Region } from "$lib/types";
+  import { supabase } from "#lib/supabase.ts";
+  import RefCrudPage from "#lib/components/manage/RefCrudPage.svelte";
+  import { regionOptions } from "#lib/components/manage/refCrud.ts";
+  import { fetchRegions } from "#lib/manageData.ts";
+  import type { Label, Region } from "#lib/types.ts";
 
   let regions = $state<Region[]>([]);
   let labels = $state<Label[]>([]);

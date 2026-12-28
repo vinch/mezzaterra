@@ -1,7 +1,7 @@
 import { redirect } from "@sveltejs/kit";
-import { stripe } from "$lib/server/stripe";
-import { supabaseAdmin } from "$lib/server/supabaseAdmin";
-import { isUuid } from "$lib/publicData";
+import { stripe } from "#lib/server/stripe.ts";
+import { supabaseAdmin } from "#lib/server/supabaseAdmin.ts";
+import { isUuid } from "#lib/publicData.ts";
 import type { PageServerLoad } from "./$types";
 
 /**

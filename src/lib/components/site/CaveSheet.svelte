@@ -7,7 +7,7 @@
 <script lang="ts">
   import { tick, untrack, type Snippet } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { self } from "$lib/ui/events";
+  import { self } from "#lib/ui/events.ts";
 
   /**
    * Feuille du mode live (thème cave) : monte du bas sur mobile, centrée sur grand écran.

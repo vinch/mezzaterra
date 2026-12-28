@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { page } from "$app/stores";
-  import RefCrudPage from "$lib/components/manage/RefCrudPage.svelte";
-  import { customerDisplayLabel } from "$lib/customerDisplay";
-  import { addressFields, COUNTRY_COLUMN } from "$lib/components/manage/refCrud";
-  import { fetchCountries } from "$lib/manageData";
-  import type { Country } from "$lib/types";
+  import { page } from "$app/state";
+  import RefCrudPage from "#lib/components/manage/RefCrudPage.svelte";
+  import { customerDisplayLabel } from "#lib/customerDisplay.ts";
+  import { addressFields, COUNTRY_COLUMN } from "#lib/components/manage/refCrud.ts";
+  import { fetchCountries } from "#lib/manageData.ts";
+  import type { Country } from "#lib/types.ts";
 
   let countries = $state<Country[]>([]);
   onMount(async () => (countries = await fetchCountries()));
@@ -26,7 +26,7 @@
   emptyText="Les clients se créent aussi depuis une vente, une inscription ou une demande « J’en veux »."
   rowLabel={customerDisplayLabel}
   rowHref={(c) => `/manage/customers/${c.id}`}
-  editId={$page.url.searchParams.get("edit")}
+  editId={page.url.searchParams.get("edit")}
   fields={[
     { key: "first_name", label: "Prénom", required: true },
     { key: "last_name", label: "Nom", required: true },

@@ -1,6 +1,6 @@
-import { supabase } from "$lib/supabase";
-import { lineTotal } from "$lib/analytics";
-import { formatDate, toNumber } from "$lib/format";
+import { supabase } from "#lib/supabase.ts";
+import { lineTotal } from "#lib/analytics.ts";
+import { formatDate, toNumber } from "#lib/format.ts";
 import {
   SALE_LINE_ITEMS_SELECT,
   ensureInvoiceNumber,
@@ -8,7 +8,7 @@ import {
   itemsSubtotal,
   paymentMethodLabel,
   saleItemDescription,
-} from "$lib/sales";
+} from "#lib/sales.ts";
 import { pdfFileSlug } from "./assets";
 import { downloadLineItemsPdf, pdfEur, type LineItemsPdf } from "./lineItemsPdf";
 

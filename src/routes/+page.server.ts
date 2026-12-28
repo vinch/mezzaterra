@@ -1,6 +1,6 @@
-import { fetchCatalogKinds } from "$lib/publicData";
-import { supabase } from "$lib/supabase";
-import { shopState } from "$lib/server/shop";
+import { fetchCatalogKinds } from "#lib/publicData.ts";
+import { supabase } from "#lib/supabase.ts";
+import { shopState } from "#lib/server/shop.ts";
 import type { PageServerLoad } from "./$types";
 
 type ProducerPin = { id: string; name: string; latitude: number | null; longitude: number | null };

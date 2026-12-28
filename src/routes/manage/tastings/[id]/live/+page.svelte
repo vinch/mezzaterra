@@ -1,20 +1,20 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
   import { onDestroy, onMount } from "svelte";
-  import { rowAction } from "$lib/async";
+  import { rowAction } from "#lib/async.ts";
   import { fade } from "svelte/transition";
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import type { RealtimeChannel } from "@supabase/supabase-js";
-  import { supabase } from "$lib/supabase";
-  import { fetchStockMap } from "$lib/manageData";
-  import { countedEveningSales, quantitiesByLot, salesLabel, sumSaleTotals, totalQuantity } from "$lib/sales";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import IconButton from "$lib/ui/IconButton.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import StyleDot from "$lib/ui/StyleDot.svelte";
+  import { supabase } from "#lib/supabase.ts";
+  import { fetchStockMap } from "#lib/manageData.ts";
+  import { countedEveningSales, quantitiesByLot, salesLabel, sumSaleTotals, totalQuantity } from "#lib/sales.ts";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import IconButton from "#lib/ui/IconButton.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import StyleDot from "#lib/ui/StyleDot.svelte";
   import {
     IconArrowLeft,
     IconArrowRight,
@@ -25,18 +25,18 @@
     IconMonitor,
     IconPlay,
     IconUsers,
-  } from "$lib/ui/icons";
-  import { formatDate, formatEUR } from "$lib/format";
-  import { formatTime, isLiveNow, productsRevealed } from "$lib/dates";
-  import ProductBottle from "$lib/components/site/ProductBottle.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import { fetchSeats, fetchTastingWithLots, isParticipantRegistration, onlineSeats, onlineSeatsByCustomer, participantOrigin, placesLabel, tastingTitle, type SeatInfo } from "$lib/publicData";
-  import { compareCustomersByLabel, customerDisplayLabel } from "$lib/customerDisplay";
-  import { broadcastPosition, clampPosition, fetchLatestFeedback, joinLiveChannel, type FeedbackRow } from "$lib/live";
-  import { qrDataUrl } from "$lib/qr";
-  import { lotShortLabel, wineRobe, productStyle, productSubtitle, productTitle, productTypeLabel } from "$lib/products";
-  import { swatchStyle } from "$lib/productStyles";
-  import { kindInfo } from "$lib/productKinds";
+  } from "#lib/ui/icons.ts";
+  import { formatDate, formatEUR } from "#lib/format.ts";
+  import { formatTime, isLiveNow, productsRevealed } from "#lib/dates.ts";
+  import ProductBottle from "#lib/components/site/ProductBottle.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import { fetchSeats, fetchTastingWithLots, isParticipantRegistration, onlineSeats, onlineSeatsByCustomer, participantOrigin, placesLabel, tastingTitle, type SeatInfo } from "#lib/publicData.ts";
+  import { compareCustomersByLabel, customerDisplayLabel } from "#lib/customerDisplay.ts";
+  import { broadcastPosition, clampPosition, fetchLatestFeedback, joinLiveChannel, type FeedbackRow } from "#lib/live.ts";
+  import { qrDataUrl } from "#lib/qr.ts";
+  import { lotShortLabel, wineRobe, productStyle, productSubtitle, productTitle, productTypeLabel } from "#lib/products.ts";
+  import { swatchStyle } from "#lib/productStyles.ts";
+  import { kindInfo } from "#lib/productKinds.ts";
   import {
     confirmRegistration,
     createSaleFromWish,
@@ -44,9 +44,9 @@
     wishItems,
     wishTotal,
     type WishRequest,
-  } from "$lib/wishes";
+  } from "#lib/wishes.ts";
 
-  const tastingId = $page.params.id ?? "";
+  const tastingId = page.params.id ?? "";
 
   let tasting = $state<any>(null);
   let lots = $state<any[]>([]);

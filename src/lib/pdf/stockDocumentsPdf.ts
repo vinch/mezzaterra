@@ -1,13 +1,13 @@
 import jsPDF from "jspdf";
 import { attachRobotoPdf, staticPng, svgToPng, type PdfImage } from "./assets";
-import { parseIsoDate } from "$lib/dates";
-import { wineRobe, productTypeLabel, withVolume } from "$lib/products";
-import { kindInfo, PRODUCT_KIND_LIST, PRODUCT_KINDS, type ProductKind } from "$lib/productKinds";
+import { parseIsoDate } from "#lib/dates.ts";
+import { wineRobe, productTypeLabel, withVolume } from "#lib/products.ts";
+import { kindInfo, PRODUCT_KIND_LIST, PRODUCT_KINDS, type ProductKind } from "#lib/productKinds.ts";
 import {
   sortedStockForDocuments,
   stockLotLabel,
   type StockDocLot,
-} from "$lib/stockDocuments";
+} from "#lib/stockDocuments.ts";
 
 const YELLOW: [number, number, number] = [255, 235, 120];
 

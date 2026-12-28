@@ -1,28 +1,28 @@
 <script lang="ts">
-  import { preventDefault } from "$lib/ui/events";
+  import { preventDefault } from "#lib/ui/events.ts";
 
-  import { NEW_ROW, supabase } from "$lib/supabase";
+  import { NEW_ROW, supabase } from "#lib/supabase.ts";
   import { getContext, onMount, untrack } from "svelte";
   import type { PageData } from "./$types";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Modal from "$lib/ui/Modal.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import IconButton from "$lib/ui/IconButton.svelte";
-  import StatusBadge from "$lib/ui/StatusBadge.svelte";
-  import { isEditable, statusMenuItems, STATUS_META, type SaleStatus } from "$lib/status";
-  import type { MenuItem } from "$lib/ui/Menu.svelte";
-  import StatusMenuBadge from "$lib/ui/StatusMenuBadge.svelte";
-  import RowMenu from "$lib/ui/RowMenu.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import SortHeader from "$lib/ui/SortHeader.svelte";
-  import { sortedBy, type SortState } from "$lib/sort";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import Select from "$lib/ui/Select.svelte";
-  import AmountTypeInput from "$lib/ui/AmountTypeInput.svelte";
-  import Stepper from "$lib/ui/Stepper.svelte";
-  import StyleDot from "$lib/ui/StyleDot.svelte";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Modal from "#lib/ui/Modal.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import IconButton from "#lib/ui/IconButton.svelte";
+  import StatusBadge from "#lib/ui/StatusBadge.svelte";
+  import { isEditable, statusMenuItems, STATUS_META, type SaleStatus } from "#lib/status.ts";
+  import type { MenuItem } from "#lib/ui/Menu.svelte";
+  import StatusMenuBadge from "#lib/ui/StatusMenuBadge.svelte";
+  import RowMenu from "#lib/ui/RowMenu.svelte";
+  import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import SortHeader from "#lib/ui/SortHeader.svelte";
+  import { sortedBy, type SortState } from "#lib/sort.ts";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import Select from "#lib/ui/Select.svelte";
+  import AmountTypeInput from "#lib/ui/AmountTypeInput.svelte";
+  import Stepper from "#lib/ui/Stepper.svelte";
+  import StyleDot from "#lib/ui/StyleDot.svelte";
   import {
     IconClock,
     IconDownload,
@@ -35,12 +35,12 @@
     IconSearch,
     IconTrash,
     IconX,
-  } from "$lib/ui/icons";
-  import { fold, formatDate, formatEUR, formatPercent, initials, toNumber } from "$lib/format";
-  import { isoDateOnly, todayIso } from "$lib/dates";
-  import { lineTotal } from "$lib/analytics";
-  import { robePreference, lotProductLabel, lotShortLabel } from "$lib/products";
-  import { styleByKey } from "$lib/productStyles";
+  } from "#lib/ui/icons.ts";
+  import { fold, formatDate, formatEUR, formatPercent, initials, toNumber } from "#lib/format.ts";
+  import { isoDateOnly, todayIso } from "#lib/dates.ts";
+  import { lineTotal } from "#lib/analytics.ts";
+  import { robePreference, lotProductLabel, lotShortLabel } from "#lib/products.ts";
+  import { styleByKey } from "#lib/productStyles.ts";
   import {
     PAYMENT_METHOD_OPTIONS,
     SALE_LINE_ITEMS_SELECT,
@@ -56,15 +56,15 @@
     saleItemDescription,
     saleTotal,
     salesLabel,
-  } from "$lib/sales";
-  import { fetchCustomers, fetchLineItems, fetchPickerLots, fetchStockMap } from "$lib/manageData";
-  import { errorMessage, latestOnly } from "$lib/async";
-  import { invalidateAll } from "$app/navigation";
-  import LotAutocomplete from "$lib/components/manage/LotAutocomplete.svelte";
-  import CustomerAutocomplete from "$lib/components/manage/CustomerAutocomplete.svelte";
-  import PaymentLinkModal from "$lib/components/manage/PaymentLinkModal.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import Tabs from "$lib/ui/Tabs.svelte";
+  } from "#lib/sales.ts";
+  import { fetchCustomers, fetchLineItems, fetchPickerLots, fetchStockMap } from "#lib/manageData.ts";
+  import { errorMessage, latestOnly } from "#lib/async.ts";
+  import { refreshAll } from "$app/navigation";
+  import LotAutocomplete from "#lib/components/manage/LotAutocomplete.svelte";
+  import CustomerAutocomplete from "#lib/components/manage/CustomerAutocomplete.svelte";
+  import PaymentLinkModal from "#lib/components/manage/PaymentLinkModal.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import Tabs from "#lib/ui/Tabs.svelte";
 
   interface Props {
     data: PageData;
@@ -77,7 +77,7 @@
   /** Valeur interne du select « produit » pour une ligne dégustation (sans lot). */
   const TASTING_SELECT_VALUE = "__tasting__";
 
-  /* Rechargé par invalidateAll() après une création, une modification ou une suppression. */
+  /* Rechargé par refreshAll() après une création, une modification ou une suppression. */
   let sales: any[] = $derived(data.sales);
   let customers = $state.raw<any[]>([]);
   let lots = $state.raw<any[]>([]);
@@ -321,7 +321,7 @@
   async function downloadInvoice(saleId: string) {
     try {
       /* jsPDF n'est chargé qu'au moment de générer une facture. */
-      const { downloadInvoicePdf } = await import("$lib/pdf/invoicePdf");
+      const { downloadInvoicePdf } = await import("#lib/pdf/invoicePdf.ts");
       await downloadInvoicePdf(saleId);
     } catch (err) {
       error = `Erreur lors de la génération de la facture : ${errorMessage(err)}`;
@@ -495,7 +495,7 @@
 
       error = "";
       closeForm();
-      await invalidateAll();
+      await refreshAll();
       refreshCounts();
     } finally {
       saving = false;
@@ -632,7 +632,7 @@
     }
 
     error = "";
-    await invalidateAll();
+    await refreshAll();
     refreshCounts();
   }
 

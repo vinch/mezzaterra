@@ -1,21 +1,21 @@
-import { env } from "$env/dynamic/private";
+import { CONTACT_FROM, CAMPAIGN_FROM, CONTACT_TO, RESEND_API_KEY } from "$app/env/private";
 
 /** Envoi d'emails via Resend (https://resend.com), partagé par le contact et les campagnes. */
 
-import { errorMessage } from "$lib/async";
+import { errorMessage } from "#lib/async.ts";
 
-import { CONTACT_EMAIL } from "$lib/contact";
+import { CONTACT_EMAIL } from "#lib/contact.ts";
 
-export { isValidEmail } from "$lib/contact";
+export { isValidEmail } from "#lib/contact.ts";
 
 /** Expéditeur des messages de contact et des alertes : CONTACT_FROM, à défaut CAMPAIGN_FROM. */
 export function contactFrom(): string | undefined {
-  return env.CONTACT_FROM || env.CAMPAIGN_FROM;
+  return CONTACT_FROM || CAMPAIGN_FROM;
 }
 
 /** Destinataire des messages de contact et des alertes : CONTACT_TO, gianni@mezzaterra.be par défaut. */
 export function contactTo(): string {
-  return env.CONTACT_TO || CONTACT_EMAIL;
+  return CONTACT_TO || CONTACT_EMAIL;
 }
 
 export function escapeHtml(s: string): string {
@@ -78,7 +78,7 @@ export async function resendPost(
     const res = await fetch(`https://api.resend.com${path}`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        Authorization: `Bearer ${RESEND_API_KEY}`,
         "Content-Type": "application/json",
         ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
@@ -108,7 +108,7 @@ export async function sendAlert(a: {
   idempotencyKey: string;
 }): Promise<"sent" | "disabled" | "failed"> {
   const from = contactFrom();
-  if (!env.RESEND_API_KEY || !from) return "disabled";
+  if (!RESEND_API_KEY || !from) return "disabled";
   const failure = await resendPost(
     "/emails",
     {

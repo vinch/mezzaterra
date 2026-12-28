@@ -1,5 +1,5 @@
 <script lang="ts" generics="K extends string">
-  import type { SortDir, SortState } from "$lib/sort";
+  import type { SortDir, SortState } from "#lib/sort.ts";
   import { IconArrowDown, IconArrowUp, IconArrowUpDown } from "./icons";
 
   /**

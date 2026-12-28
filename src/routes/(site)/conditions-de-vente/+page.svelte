@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { CONTACT_EMAIL } from "$lib/contact";
-  import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "$lib/paymentMethods";
+  import { CONTACT_EMAIL } from "#lib/contact.ts";
+  import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "#lib/paymentMethods.ts";
 
   /*
    * BROUILLON à faire relire avant d'ouvrir la vente en ligne : les [crochets] sont à compléter

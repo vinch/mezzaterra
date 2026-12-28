@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { statusMeta, type StatusKind } from "$lib/status";
+  import { statusMeta, type StatusKind } from "#lib/status.ts";
   import { IconChevronDown } from "./icons";
 
   interface Props {

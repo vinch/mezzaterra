@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ProductStyle } from "$lib/productStyles";
+  import type { ProductStyle } from "#lib/productStyles.ts";
 
   interface Props {
     /** Photo détourée de la bouteille (sinon silhouette teintée à la couleur de la robe). */

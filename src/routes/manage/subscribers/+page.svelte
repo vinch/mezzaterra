@@ -1,24 +1,24 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { errorMessage } from "$lib/async";
-  import { fetchAllRows, supabase } from "$lib/supabase";
-  import { mailtoHref } from "$lib/contact";
-  import { localIsoDate, todayIso } from "$lib/dates";
-  import { downloadTextFile } from "$lib/download";
-  import { fold, formatDate } from "$lib/format";
-  import { sortedBy, type SortState } from "$lib/sort";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import DataTable from "$lib/ui/DataTable.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import type { MenuItem } from "$lib/ui/Menu.svelte";
-  import RowMenu from "$lib/ui/RowMenu.svelte";
-  import SortHeader from "$lib/ui/SortHeader.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import { IconDownload, IconMail, IconMailCheck, IconSearch, IconTrash } from "$lib/ui/icons";
-  import type { Tables } from "$lib/database.types";
+  import { errorMessage } from "#lib/async.ts";
+  import { fetchAllRows, supabase } from "#lib/supabase.ts";
+  import { mailtoHref } from "#lib/contact.ts";
+  import { localIsoDate, todayIso } from "#lib/dates.ts";
+  import { downloadTextFile } from "#lib/download.ts";
+  import { fold, formatDate } from "#lib/format.ts";
+  import { sortedBy, type SortState } from "#lib/sort.ts";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
+  import DataTable from "#lib/ui/DataTable.svelte";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import type { MenuItem } from "#lib/ui/Menu.svelte";
+  import RowMenu from "#lib/ui/RowMenu.svelte";
+  import SortHeader from "#lib/ui/SortHeader.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import { IconDownload, IconMail, IconMailCheck, IconSearch, IconTrash } from "#lib/ui/icons.ts";
+  import type { Tables } from "#lib/database.types.ts";
 
   /**
    * Abonnés de `email_subscriber` : le formulaire de l'accueil (`homepage`) et chaque

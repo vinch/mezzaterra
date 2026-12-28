@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { page } from "$app/stores";
-  import ErrorView from "$lib/components/site/ErrorView.svelte";
+  import { page } from "$app/state";
+  import ErrorView from "#lib/components/site/ErrorView.svelte";
 </script>
 
 <svelte:head>
-  <title>Erreur {$page.status} - Gestion</title>
+  <title>Erreur {page.status} - Gestion</title>
 </svelte:head>
 
 <div class="manage-error">
   <ErrorView
-    status={$page.status}
-    message={$page.error?.message ?? ""}
+    status={page.status}
+    message={page.error?.message ?? ""}
     links={[
       { href: "/manage", label: "Tableau de bord" },
       { href: "/manage/sales", label: "Ventes" },

@@ -1,4 +1,4 @@
-import { fold } from "$lib/format";
+import { fold } from "#lib/format.ts";
 
 /** Libellé affiché pour un client (nom + société éventuelle). */
 export function customerDisplayLabel(c: {

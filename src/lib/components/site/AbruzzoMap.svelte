@@ -8,7 +8,7 @@
     MAIN,
     NEIGHBOR_PATHS,
     project,
-  } from "$lib/geo/abruzzo";
+  } from "#lib/geo/abruzzo.ts";
 
   interface Props {
     /** Producteurs à épingler (coordonnées GPS de la table producer). */

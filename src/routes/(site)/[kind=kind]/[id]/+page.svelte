@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { page } from "$app/stores";
-  import OrganicLogo from "$lib/components/site/OrganicLogo.svelte";
-  import ProductBottle from "$lib/components/site/ProductBottle.svelte";
-  import ProductAbout from "$lib/components/site/ProductAbout.svelte";
-  import ProductCard from "$lib/components/site/ProductCard.svelte";
-  import { contactHref } from "$lib/contact";
-  import { fetchAvailability, type AvailabilityOf } from "$lib/publicData";
+  import { page } from "$app/state";
+  import OrganicLogo from "#lib/components/site/OrganicLogo.svelte";
+  import ProductBottle from "#lib/components/site/ProductBottle.svelte";
+  import ProductAbout from "#lib/components/site/ProductAbout.svelte";
+  import ProductCard from "#lib/components/site/ProductCard.svelte";
+  import { contactHref } from "#lib/contact.ts";
+  import { fetchAvailability, type AvailabilityOf } from "#lib/publicData.ts";
   import {
     findNote,
     varietiesText,
@@ -19,10 +19,10 @@
     productStyle,
     productSubtitle,
     productTitle,
-  } from "$lib/products";
-  import { formatEUR } from "$lib/format";
-  import { cart } from "$lib/cart.svelte";
-  import { formatVolume, kindInfo, lotHref } from "$lib/productKinds";
+  } from "#lib/products.ts";
+  import { formatEUR } from "#lib/format.ts";
+  import { cart } from "#lib/cart.svelte.ts";
+  import { formatVolume, kindInfo, lotHref } from "#lib/productKinds.ts";
 
   let { data } = $props();
 
@@ -57,7 +57,7 @@
   let stock = $derived(availability ? availability(v.id) : null);
 
   async function share() {
-    const url = $page.url.href;
+    const url = page.url.href;
     const shareData = { title: `${title} — Mezzaterra`, text: ogDescription, url };
     try {
       if (navigator.share) {
@@ -84,11 +84,11 @@
   <meta property="og:type" content="product" />
   <meta property="og:title" content="{title}{v.year ? ` ${v.year}` : ''} — Mezzaterra" />
   <meta property="og:description" content={ogDescription} />
-  <meta property="og:url" content={$page.url.href} />
+  <meta property="og:url" content={page.url.href} />
   {#if v.image_url}
     <meta property="og:image" content={v.image_url} />
   {:else}
-    <meta property="og:image" content="{$page.url.origin}/logo.png" />
+    <meta property="og:image" content="{page.url.origin}/logo.png" />
   {/if}
   <meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
@@ -140,7 +140,7 @@
                 class:on={f.id === v.id}
                 href="/{kind.slug}/{f.id}"
                 aria-current={f.id === v.id ? "page" : undefined}
-                data-sveltekit-noscroll
+                data-sveltekit-reset="false"
               >
                 {formatVolume(f.volume_ml)}{f.price != null ? ` · ${formatEUR(f.price)}` : ""}
               </a>

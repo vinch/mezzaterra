@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { supabase } from "$lib/supabase";
+  import { supabase } from "#lib/supabase.ts";
   import { onMount } from "svelte";
-  import type { Producer, ProductType } from "$lib/types";
-  import ManagePageShell from "$lib/components/manage/ManagePageShell.svelte";
-  import Modal from "$lib/ui/Modal.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import MoveButtons from "$lib/ui/MoveButtons.svelte";
-  import Spinner from "$lib/ui/Spinner.svelte";
-  import SortHeader from "$lib/ui/SortHeader.svelte";
+  import type { Producer, ProductType } from "#lib/types.ts";
+  import ManagePageShell from "#lib/components/manage/ManagePageShell.svelte";
+  import Modal from "#lib/ui/Modal.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import MoveButtons from "#lib/ui/MoveButtons.svelte";
+  import Spinner from "#lib/ui/Spinner.svelte";
+  import SortHeader from "#lib/ui/SortHeader.svelte";
   import {
     fetchStockDocLots,
     sortedStockForDocuments,
@@ -15,13 +15,13 @@
     stockSortValues,
     type StockDocLot,
     type StockSortKey,
-  } from "$lib/stockDocuments";
-  import { sortedBy, type SortState } from "$lib/sort";
-  import { todayIso } from "$lib/dates";
-  import { productTypeLabel, robeRanks } from "$lib/products";
-  import { fetchProductTypes } from "$lib/manageData";
-  import { errorMessage } from "$lib/async";
-  import { formatEUR } from "$lib/format";
+  } from "#lib/stockDocuments.ts";
+  import { sortedBy, type SortState } from "#lib/sort.ts";
+  import { todayIso } from "#lib/dates.ts";
+  import { productTypeLabel, robeRanks } from "#lib/products.ts";
+  import { fetchProductTypes } from "#lib/manageData.ts";
+  import { errorMessage } from "#lib/async.ts";
+  import { formatEUR } from "#lib/format.ts";
 
   let rows = $state.raw<StockDocLot[]>([]);
   let loading = $state(true);
@@ -126,7 +126,7 @@
     }
     try {
       /* jsPDF n'est chargé qu'au moment de générer un document. */
-      const { downloadPricesPdf } = await import("$lib/pdf/stockDocumentsPdf");
+      const { downloadPricesPdf } = await import("#lib/pdf/stockDocumentsPdf.ts");
       await downloadPricesPdf(rows, new Set(selectedLotIds));
     } catch (e) {
       docError = errorMessage(e);
@@ -161,7 +161,7 @@
     }
     notesPdfGenerating = true;
     try {
-      const { downloadNotesPdf } = await import("$lib/pdf/stockDocumentsPdf");
+      const { downloadNotesPdf } = await import("#lib/pdf/stockDocumentsPdf.ts");
       await downloadNotesPdf(notesModalRows, {
         tastingDate: notesTastingDate || todayIso(),
       });

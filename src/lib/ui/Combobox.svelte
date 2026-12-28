@@ -12,11 +12,11 @@
 </script>
 
 <script lang="ts">
-  import { preventDefault } from "$lib/ui/events";
+  import { preventDefault } from "#lib/ui/events.ts";
   import { tick, type Snippet } from "svelte";
   import { IconSearch } from "./icons";
   import { dropdown } from "./portal";
-  import { fold } from "$lib/format";
+  import { fold } from "#lib/format.ts";
 
   /**
    * Autocomplétion accessible (role=combobox) : taper, ↑ ↓ puis Entrée pour choisir, Échap ferme.

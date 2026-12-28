@@ -1,4 +1,4 @@
-import { supabase } from "$lib/supabase";
+import { supabase } from "#lib/supabase.ts";
 import type { PageLoad } from "./$types";
 
 export const load: PageLoad = async ({ params }) => {

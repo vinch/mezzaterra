@@ -1,4 +1,4 @@
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 import { updated } from "$app/state";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { escapeLike, fetchAllRows, supabase } from "./supabase";
@@ -64,7 +64,11 @@ function getPresenceId(): string {
  */
 async function reloadIfOutdated() {
   try {
-    if (browser && (await updated.check())) location.reload();
+    if (!browser || !(await updated.check())) return;
+    /* `check` répond sans réseau quand la nouvelle version est déjà connue : hors ligne, recharger ferait
+       perdre la page. */
+    const res = await fetch("/_app/version.json", { cache: "no-store" });
+    if (res.ok) location.reload();
   } catch {
     /* Hors ligne : on réessaiera. */
   }

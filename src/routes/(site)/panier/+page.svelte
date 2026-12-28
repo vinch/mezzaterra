@@ -1,16 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { supabase } from "$lib/supabase";
-  import { cart, CART_MAX_PER_LOT } from "$lib/cart.svelte";
-  import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "$lib/paymentMethods";
-  import { contactHref } from "$lib/contact";
-  import { fetchAvailability, type AvailabilityOf } from "$lib/publicData";
-  import { lotLabelSelect, lotShortLabel, productStyle } from "$lib/products";
-  import { lotHref } from "$lib/productKinds";
-  import { formatEUR } from "$lib/format";
-  import ProductBottle from "$lib/components/site/ProductBottle.svelte";
-  import QtyStepper from "$lib/components/site/QtyStepper.svelte";
-  import TurnstileWidget, { TURNSTILE_ON } from "$lib/components/site/TurnstileWidget.svelte";
+  import { supabase } from "#lib/supabase.ts";
+  import { cart, CART_MAX_PER_LOT } from "#lib/cart.svelte.ts";
+  import { ONLINE_PAYMENT_METHODS, PAY_ON_DELIVERY_METHODS } from "#lib/paymentMethods.ts";
+  import { contactHref } from "#lib/contact.ts";
+  import { fetchAvailability, type AvailabilityOf } from "#lib/publicData.ts";
+  import { lotLabelSelect, lotShortLabel, productStyle } from "#lib/products.ts";
+  import { lotHref } from "#lib/productKinds.ts";
+  import { formatEUR } from "#lib/format.ts";
+  import ProductBottle from "#lib/components/site/ProductBottle.svelte";
+  import QtyStepper from "#lib/components/site/QtyStepper.svelte";
+  import TurnstileWidget, { TURNSTILE_ON } from "#lib/components/site/TurnstileWidget.svelte";
 
   /**
    * Panier de la boutique en ligne : lignes (lues ici, prix du moment), retrait ou livraison,

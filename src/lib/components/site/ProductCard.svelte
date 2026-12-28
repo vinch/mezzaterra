@@ -1,10 +1,10 @@
 <script lang="ts">
   import OrganicLogo from "./OrganicLogo.svelte";
   import ProductBottle from "./ProductBottle.svelte";
-  import { formatsText, varietiesText, styleLabel, productStyle, productSubtitle, productTitle } from "$lib/products";
-  import { formatEUR } from "$lib/format";
-  import { kindInfo } from "$lib/productKinds";
-  import type { Availability } from "$lib/publicData";
+  import { formatsText, varietiesText, styleLabel, productStyle, productSubtitle, productTitle } from "#lib/products.ts";
+  import { formatEUR } from "#lib/format.ts";
+  import { kindInfo } from "#lib/productKinds.ts";
+  import type { Availability } from "#lib/publicData.ts";
 
   interface Props {
     onopen?: (lot: any) => void;

@@ -1,6 +1,5 @@
-import { base } from "$app/paths";
 import type jsPDF from "jspdf";
-import { loadImage } from "$lib/images";
+import { loadImage } from "#lib/images.ts";
 
 /** Polices et images partagées par les générateurs PDF (documents, fiches de table). */
 
@@ -18,8 +17,8 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 async function fetchRobotoBase64(): Promise<[string, string] | null> {
   try {
     const [regRes, boldRes] = await Promise.all([
-      fetch(`${base}/fonts/Roboto-Regular.ttf`),
-      fetch(`${base}/fonts/Roboto-Bold.ttf`),
+      fetch("/fonts/Roboto-Regular.ttf"),
+      fetch("/fonts/Roboto-Bold.ttf"),
     ]);
     if (!regRes.ok || !boldRes.ok) return null;
     const [regBuf, boldBuf] = await Promise.all([
@@ -79,7 +78,7 @@ export async function svgToPng(path: string, widthPx = 1600): Promise<PdfImage |
     return null;
   }
   try {
-    const res = await fetch(`${base}${path}`);
+    const res = await fetch(path);
     if (!res.ok) return null;
     const blob = new Blob([await res.text()], {
       type: "image/svg+xml;charset=utf-8",
@@ -111,7 +110,7 @@ export async function svgToPng(path: string, widthPx = 1600): Promise<PdfImage |
 export async function staticPng(path: string): Promise<PdfImage | null> {
   if (typeof fetch === "undefined") return null;
   try {
-    const res = await fetch(`${base}${path}`);
+    const res = await fetch(path);
     if (!res.ok) return null;
     const blob = await res.blob();
     const dataUrl = await new Promise<string>((resolve, reject) => {
