@@ -1,7 +1,6 @@
 <script lang="ts">
   import { preventDefault } from "#lib/ui/events.ts";
   import "#lib/styles/site.css";
-  import { untrack } from "svelte";
   import { page } from "$app/state";
   import SiteFooter from "#lib/components/SiteFooter.svelte";
   import SiteNav from "#lib/components/site/SiteNav.svelte";
@@ -14,7 +13,8 @@
   let producerNames = $derived(data.producers.map((w) => w.name));
 
   let email = $state("");
-  let isSubmitting = $state(false);
+  /** « waiting » : envoi demandé avant la fin de la vérification, il part dès que le jeton arrive. */
+  let status = $state<"idle" | "waiting" | "sending">("idle");
   let feedback = $state("");
   let feedbackType = $state<"success" | "error">("success");
 
@@ -23,45 +23,41 @@
   let captchaOn = $state(false);
   let captcha = $state<TurnstileWidget>();
   let turnstileToken = $state("");
-  /** Envoi demandé avant la fin de la vérification : il part dès que le jeton arrive. */
-  let waiting = $state(false);
-  let busy = $derived(isSubmitting || waiting);
-
-  $effect(() => {
-    if (waiting && turnstileToken) untrack(() => void subscribe());
-  });
 
   function fail(message: string) {
-    waiting = false;
+    status = "idle";
     feedbackType = "error";
     feedback = message;
   }
 
   function handleSubscribe() {
-    if (busy) return;
+    if (status !== "idle") return;
     if (!email.trim()) return fail("Veuillez entrer un email.");
     feedback = "";
     if (TURNSTILE_ON && !turnstileToken) {
       captchaOn = true;
-      waiting = true;
+      status = "waiting";
       return;
     }
     void subscribe();
   }
 
   async function subscribe() {
-    waiting = false;
-    isSubmitting = true;
+    status = "sending";
     const res = await fetch("/api/newsletter", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, turnstileToken }),
     }).catch(() => null);
     const body = await res?.json().catch(() => null);
-    isSubmitting = false;
-    captcha?.reset();
-
-    if (!res?.ok || !body?.status) return fail(body?.message || "Impossible d’enregistrer l’email pour le moment.");
+    if (!res?.ok || !body?.status) {
+      captcha?.reset();
+      return fail(body?.message || "Impossible d’enregistrer l’email pour le moment.");
+    }
+    /* Un jeton ne sert qu'une fois : le widget revient avec une prochaine saisie. */
+    captchaOn = false;
+    turnstileToken = "";
+    status = "idle";
     feedbackType = "success";
     feedback = body.status === "already_subscribed" ? "Cet email est déjà inscrit. Merci !" : "Merci ! Nous vous ferons signe.";
     email = "";
@@ -173,7 +169,7 @@
         Les dégustations se font en petit comité, sur invitation.<br />
         Laissez-nous votre email, on vous fera signe.
       </p>
-      <form onsubmit={preventDefault(handleSubscribe)} onfocusin={() => (captchaOn = true)} class="subscribe-form">
+      <form onsubmit={preventDefault(handleSubscribe)} onfocusin={() => (captchaOn = true)} oninput={() => (captchaOn = true)} class="subscribe-form">
         <input
           bind:this={emailInput}
           id="newsletter-email"
@@ -184,8 +180,8 @@
           aria-label="Votre email"
           required
         />
-        <button type="submit" disabled={busy}>
-          {busy ? "Envoi…" : "Je m’inscris"}
+        <button type="submit" disabled={status !== "idle"}>
+          {status !== "idle" ? "Envoi…" : "Je m’inscris"}
         </button>
       </form>
       {#if TURNSTILE_ON && captchaOn}
@@ -196,7 +192,8 @@
             action="newsletter"
             discreet
             onloaderror={() => fail("La vérification anti-robot n’a pas pu se charger. Rechargez la page ou écrivez-nous.")}
-            onfail={() => waiting && fail("La vérification anti-robot a échoué. Merci de réessayer.")}
+            ontoken={() => status === "waiting" && void subscribe()}
+            onfail={() => status === "waiting" && fail("La vérification anti-robot a échoué. Merci de réessayer.")}
           />
         </div>
       {/if}
@@ -504,10 +501,6 @@
   .captcha {
     display: flex;
     justify-content: center;
-  }
-
-  .captcha :global(.turnstile:not(:empty)) {
-    margin-top: 1rem;
   }
 
   .cta-fine,

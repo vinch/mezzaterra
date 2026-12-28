@@ -43,16 +43,20 @@
     token?: string;
     /** Le script Cloudflare n'a pas pu se charger. */
     onloaderror?: () => void;
+    /** Défi réussi, `token` rempli. */
+    ontoken?: () => void;
     /** Défi en échec (Cloudflare réessaie tout seul). */
     onfail?: () => void;
     /** N'apparaît que si Cloudflare demande une action au visiteur. */
     discreet?: boolean;
   }
 
-  let { action, token = $bindable(""), onloaderror, onfail, discreet = false }: Props = $props();
+  let { action, token = $bindable(""), onloaderror, ontoken, onfail, discreet = false }: Props = $props();
 
   let el = $state<HTMLDivElement>();
   let id: string | null = null;
+  /** Cloudflare demande une action au visiteur. */
+  let asking = $state(false);
 
   onMount(async () => {
     if (!siteKey) return;
@@ -69,7 +73,11 @@
       theme: "light",
       appearance: discreet ? "interaction-only" : "always",
       action,
-      callback: (t: string) => (token = t),
+      callback: (t: string) => {
+        token = t;
+        ontoken?.();
+      },
+      "before-interactive-callback": () => (asking = true),
       "expired-callback": () => (token = ""),
       "error-callback": () => {
         token = "";
@@ -90,7 +98,7 @@
 </script>
 
 {#if siteKey}
-  <div class={["turnstile", { discreet }]} bind:this={el}></div>
+  <div class={["turnstile", { discreet, asking }]} bind:this={el}></div>
 {/if}
 
 <style>
@@ -100,5 +108,9 @@
 
   .turnstile.discreet {
     min-height: 0;
+  }
+
+  .turnstile.discreet.asking {
+    margin-top: 1rem;
   }
 </style>
