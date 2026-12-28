@@ -214,8 +214,12 @@
   /* Chargements des modales : le dernier clic gagne (deux « Modifier » enchaînés…). */
   const formLoad = latestOnly((e) => (error = errorMessage(e)));
 
+  /** Ouverture du formulaire de création (horodatage) : voir repeatedSale. */
+  let createOpenedAt = 0;
+
   function showCreateForm() {
     editingSale = null;
+    createOpenedAt = Date.now();
     resetForm();
     formOpen = true;
   }
@@ -229,12 +233,19 @@
     showCreateForm();
   }
 
-  async function openEditModal(sale: any) {
+  async function openEditModal(row: any) {
     error = "";
-    /* Stock relu : il a pu bouger depuis l'ouverture de la page. */
-    const loaded = await formLoad.run(() => Promise.all([fetchLotsWithStock(), loadSaleItems(sale.id)]));
+    /* Vente et stock relus : ils ont pu bouger depuis l'ouverture de la page (autre onglet, assistant). */
+    const loaded = await formLoad.run(() => Promise.all([fetchLotsWithStock(), loadSaleItems(row.id), loadSale(row.id)]));
     if (!loaded) return;
-    const [fresh, items] = loaded;
+    const [fresh, items, sale] = loaded;
+    if (!sale || !isEditable("sale", sale.status)) {
+      error = sale
+        ? "Cette vente n’est plus en attente : elle ne se modifie plus. La liste a été mise à jour."
+        : "Cette vente a été supprimée entre-temps. La liste a été mise à jour.";
+      await refreshAll();
+      return;
+    }
 
     lots = fresh;
     editingSale = sale;
@@ -268,6 +279,13 @@
   }
 
   const loadSaleItems = (saleId: string) => fetchLineItems("sale", saleId, SALE_LINE_ITEMS_SELECT);
+
+  /** Vente telle qu'elle est en base ; null si elle a été supprimée. */
+  async function loadSale(saleId: string) {
+    const { data, error: saleError } = await supabase.from("sale").select("*, customer (*)").eq("id", saleId).maybeSingle();
+    if (saleError) throw new Error(saleError.message);
+    return data;
+  }
 
   function closeForm() {
     formOpen = false;
@@ -440,6 +458,28 @@
     selectedLotId = "";
   }
 
+  /**
+   * Même client et même total qu'une vente toute récente (règle de l'assistant, src/lib/mcp.ts) ou créée
+   * depuis l'ouverture du formulaire : une réponse perdue (réseau mobile) fait enregistrer deux fois.
+   */
+  async function repeatedSale(customerId: string, totalPrice: number): Promise<boolean> {
+    const since = new Date(Math.min(Date.now() - REPEAT_MINUTES * 60_000, createOpenedAt)).toISOString();
+    const { data, error: readError } = await supabase
+      .from("sale")
+      .select("total_price")
+      .eq("customer_id", customerId)
+      .gte("created_at", since);
+    if (readError) throw new Error(readError.message);
+    return data.some((s) => toNumber(s.total_price) === totalPrice);
+  }
+
+  /* Un refus s'affiche en haut du formulaire : on l'amène à l'écran. */
+  const submitForm = () => saveForm().finally(() => revealError("sale-form"));
+  const addItem = () => {
+    addSaleItem();
+    revealError("sale-form");
+  };
+
   /** Création ou modification (selon `editingSale`) de la vente et de ses lignes. */
   async function saveForm() {
     if (saving) return;
@@ -487,6 +527,19 @@
 
     saving = true;
     try {
+      if (!editingSale && (await repeatedSale(saleData.customer_id, saleData.total_price))) {
+        const again = await askStatus({
+          title: "Enregistrer une seconde vente ?",
+          message: `Une vente de ${formatEUR(saleData.total_price)} vient déjà d’être enregistrée pour ce client. Si c’est la même, annulez puis fermez le formulaire : elle est dans la liste.`,
+          confirmLabel: "Oui, enregistrer une seconde vente",
+        });
+        if (!again) {
+          error = "";
+          await refreshAll();
+          return;
+        }
+      }
+
       /* Vente et lignes enregistrées ensemble (fonction SQL save_sale) : tout ou rien. */
       const { error: saveError } = await supabase.rpc("save_sale", {
         p_sale_id: editingSale?.id ?? NEW_ROW,
@@ -510,6 +563,8 @@
       closeForm();
       await refreshAll();
       refreshCounts();
+    } catch (e) {
+      error = errorMessage(e);
     } finally {
       saving = false;
     }
