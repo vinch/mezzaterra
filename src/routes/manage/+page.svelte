@@ -40,7 +40,7 @@
     type LotStats,
   } from "#lib/analytics.ts";
   import { promptReorder } from "#lib/reorder.ts";
-  import { countNewRequests } from "#lib/wishes.ts";
+  import { countNewRequests, countWaitlist } from "#lib/wishes.ts";
   import { fetchSeats, onlineSeats, type SeatInfo } from "#lib/publicData.ts";
   import { isDiscontinued, lotShortLabel } from "#lib/products.ts";
   import { daysAwayLabel, daysUntil, formatDateLong, todayIso } from "#lib/dates.ts";
@@ -93,6 +93,7 @@
   let nextTastingSeats = $state<SeatInfo | null>(null);
   let nextTastingOnline = $state(0);
   let newRequests = $state({ wishes: 0, messages: 0 });
+  let waitlist = $state(0);
   let reorderBusy = $state("");
   let reorderMsg = $state("");
 
@@ -113,7 +114,7 @@
           .order("date", { ascending: true })
           .limit(1),
       );
-      const [ds, customersRes, productsRes, tastingsRes, nextRes, lastRes, requestsRes, seatsRes] = await Promise.all([
+      const [ds, customersRes, productsRes, tastingsRes, nextRes, lastRes, requestsRes, seatsRes, waitlistRes] = await Promise.all([
         loadDataset(),
         supabase.from("customer").select("id", { count: "exact", head: true }),
         supabase.from("product").select("id", { count: "exact", head: true }),
@@ -123,6 +124,7 @@
         countNewRequests(),
         /* Places de la prochaine dégustation, pendant que le reste charge. */
         nextQuery.then((r) => (r.data?.[0] ? fetchSeats(r.data[0].id) : null)),
+        countWaitlist(),
       ]);
 
       const firstErr = customersRes.error || productsRes.error || tastingsRes.error;
@@ -163,6 +165,7 @@
       nextTastingSeats = seatsRes;
       nextTastingOnline = onlineSeats(nextTasting?.tasting_registration || []);
       newRequests = requestsRes;
+      waitlist = waitlistRes;
     } catch (e) {
       statsError = errorMessage(e);
     } finally {
@@ -283,7 +286,7 @@
     {#if statsLoading}
       <Spinner />
     {:else}
-      {#if kpi.pendingSales || outOfStock.length || lowStock.length || dormant.length || newRequests.wishes || newRequests.messages}
+      {#if kpi.pendingSales || outOfStock.length || lowStock.length || dormant.length || newRequests.wishes || newRequests.messages || waitlist}
         <nav class="todo" aria-label="À traiter">
           <span class="todo-title"><IconInbox size={16} strokeWidth={1.75} aria-hidden="true" /> À traiter</span>
           {#if kpi.pendingSales}
@@ -294,6 +297,9 @@
           {/if}
           {#if newRequests.wishes}
             <a href="/manage/requests">{newRequests.wishes} demande{newRequests.wishes > 1 ? "s" : ""} « J’en veux »</a>
+          {/if}
+          {#if waitlist}
+            <a href="/manage/tastings">{waitlist} réservation{waitlist > 1 ? "s" : ""} en liste d’attente</a>
           {/if}
           {#if outOfStock.length}
             <a class="danger" href="#stock-alerts">{outOfStock.length} lot{outOfStock.length > 1 ? "s" : ""} en rupture</a>

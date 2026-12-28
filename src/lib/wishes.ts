@@ -197,6 +197,28 @@ export async function confirmRegistration(registrationId: string) {
   if (error) throw new Error(error.message);
 }
 
+/** Retire une personne de la liste d'attente : elle ne garde plus de place libre. */
+export async function removeFromWaitlist(registrationId: string) {
+  const { data, error } = await supabase
+    .from("tasting_registration")
+    .update({ status: "cancelled" })
+    .eq("id", registrationId)
+    .eq("status", "waitlist")
+    .select("id");
+  if (error) throw new Error(error.message);
+  if (!data.length) throw new Error("Cette personne n’est plus en liste d’attente.");
+}
+
+/** Réservations en liste d'attente des dégustations à venir (aujourd'hui compris) : à confirmer ou à retirer. */
+export async function countWaitlist(): Promise<number> {
+  const { count } = await supabase
+    .from("tasting_registration")
+    .select("id, tasting!inner ( date )", { count: "exact", head: true })
+    .eq("status", "waitlist")
+    .gte("tasting.date", todayIso());
+  return count ?? 0;
+}
+
 /** Message du formulaire de contact du site (table contact_message). */
 export type ContactMessage = {
   id: string;

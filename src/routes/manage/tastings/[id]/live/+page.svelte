@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, settled } from "svelte";
   import { rowAction } from "#lib/async.ts";
   import { fade } from "svelte/transition";
   import { page } from "$app/state";
@@ -40,6 +40,7 @@
   import { kindInfo } from "#lib/productKinds.ts";
   import {
     confirmRegistration,
+    removeFromWaitlist,
     createSaleFromWish,
     setWishStatus,
     wishItems,
@@ -136,6 +137,8 @@
 
     await refresh();
     if (destroyed) return;
+    /* Lien « en attente » de la liste des dégustations : la carte n'existe qu'une fois les réservations lues. */
+    if (page.url.hash) void settled().then(() => document.getElementById(page.url.hash.slice(1))?.scrollIntoView());
     /* Pas de rafraîchissement quand l’onglet est caché ; une fois la soirée terminée, rien ne presse. */
     poll = setInterval(() => {
       tick();
@@ -317,6 +320,16 @@
     registrations.filter((r) => !isParticipantRegistration(r) || !participantIds.has(r.customer_id)),
   );
 
+  /**
+   * Réservation annulée puis refaite (même adresse ou même client) : la rétablir compterait ses places deux fois.
+   */
+  function isReplaced(r: any): boolean {
+    const email = r.email?.toLowerCase();
+    return registrations.some(
+      (o) => o.status !== "cancelled" && (o.email?.toLowerCase() === email || (r.customer_id && o.customer_id === r.customer_id)),
+    );
+  }
+
   let current = $derived(lots[position]);
   let style = $derived(productStyle(current?.product?.product_type));
   /** « Vin 3 », « Huile d’olive 4 » : le produit servi. */
@@ -405,14 +418,22 @@
     <Card title="Réservations en ligne" id="registrations">
       <ul class="list">
         {#each pendingRegistrations as r (r.id)}
+          {const replaced = $derived(r.status === "cancelled" && isReplaced(r))}
           <li>
             <span class="list-main">
               <strong>{r.first_name} {r.last_name || ""}</strong>
-              <span class="t-caption">{placesLabel(r.seats)}{r.status === "waitlist" ? " · liste d’attente" : r.status === "cancelled" ? " · annulée" : ""}</span>
+              <span class="t-caption">{placesLabel(r.seats)}{r.status === "waitlist" ? " · liste d’attente" : replaced ? " · annulée, puis réservée à nouveau" : r.status === "cancelled" ? " · annulée" : ""}</span>
             </span>
-            <Button size="sm" variant="ghost" disabled={busy.has(r.id)} onclick={() => run(r.id, () => confirmRegistration(r.id))}>
-              {r.status === "waitlist" ? "Confirmer" : r.status === "cancelled" ? "Rétablir" : "Ajouter aux participants"}
-            </Button>
+            {#if !replaced}
+              <span class="order-actions">
+                <Button size="sm" variant="ghost" disabled={busy.has(r.id)} onclick={() => run(r.id, () => confirmRegistration(r.id))}>
+                  {r.status === "waitlist" ? "Confirmer" : r.status === "cancelled" ? "Rétablir" : "Ajouter aux participants"}
+                </Button>
+                {#if r.status === "waitlist"}
+                  <Button size="sm" variant="ghost" disabled={busy.has(r.id)} onclick={() => run(r.id, () => removeFromWaitlist(r.id))}>Retirer</Button>
+                {/if}
+              </span>
+            {/if}
           </li>
         {/each}
       </ul>
