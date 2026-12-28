@@ -225,6 +225,18 @@ vente livrée n'étant plus modifiable par `save_sale`. À appliquer avant de d�
 réception » (et non plus « à la remise », qui se confondait avec la réduction d'une ligne), notes
 déjà écrites comprises, sauf sur les ventes facturées. Indépendante du code.
 
+`20261228120000_stock_move_lot_fk.sql` relie `stock_move.lot_id` à `lot` : supprimer un lot qui a des
+mouvements de stock est refusé (avant, ils restaient sans lot et comptaient encore dans `inventory`).
+Clé `NOT VALID`, sans cascade : les mouvements déjà orphelins ne sont ni effacés ni contrôlés.
+Indépendante du code, à appliquer avant de le déployer (il explique le refus en clair).
+
+`20261228121000_sale_payment_method_invoiced.sql` : `set_sale_payment_method` refuse aussi une vente
+payée puis livrée (facture déjà numérotée). Indépendante du code, à appliquer avant de le déployer.
+
+`20261228122000_reorder_order_note.sql` : la commande fournisseur créée par un réassort n'a plus de note
+(elle s'imprimait sur le bon de commande). Les commandes existantes ne changent pas ; le bon de commande
+n'imprime plus cette note. Indépendante du code, à appliquer avant de le déployer.
+
 ```sh
 supabase link --project-ref wmerreifcpttrhxwmkmn
 supabase db push
