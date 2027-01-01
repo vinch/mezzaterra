@@ -14,8 +14,9 @@
 // reads everything. The model is in the repo `vinch/toolbox`: keep them alike.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export const PR_THRESHOLD = 50;
 export const DAY_THRESHOLD = 14;
@@ -99,7 +100,8 @@ function main() {
   );
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// The path as it was typed may go through a link, or hold a space.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
     main();
   } catch (error) {
